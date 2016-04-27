@@ -14,7 +14,7 @@ Graph::Graph(std::string filename)
 
     std::string line;
     std::ifstream file(filename);
-    while(std::getline(file, line))
+    while (std::getline(file, line))
     {
         if (line[0] == '#') 
             continue;

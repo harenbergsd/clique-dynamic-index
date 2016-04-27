@@ -3,8 +3,9 @@
 #include <algorithm>
 
 
-Graph graph;    // Global data used by 
-
+Graph graph;            // global data used by 
+std::vector<vertex> Q;  // query set
+vertex eta;             // bias parameter eta 
 
 class BK_State : public State
 {
@@ -15,12 +16,15 @@ class BK_State : public State
 
         vertex select_pivot();
         std::vector<vertex> intersection(std::vector<vertex>&, std::vector<vertex>&);
+        void load_query(std::string);
         
     public:
         /* The initial (root) state of the BK algorithm */
-        BK_State(std::string data_path)
+        BK_State(std::string data_path, std::string query_path)
         {
             graph = Graph(data_path);
+            if (query_path != "")
+                load_query(query_path);
             P = graph.verts();
         }
         
@@ -36,11 +40,44 @@ class BK_State : public State
         
         // The required methods of a State subclass
         bool is_goal();
+        bool is_valid();
         std::vector<State*> successors();
         void display();
         void output(std::ofstream &file);
 };
-        
+      
+
+bool BK_State::is_valid()
+{
+    if (Q.size()==0 || eta<=0)
+        return true;
+    vertex count = 0;
+    for (vertex v : Q)
+    {
+        count += std::find(R.begin(), R.end(), v) != R.end();
+        count += std::find(P.begin(), P.end(), v) != P.end();
+    }
+    return count >= eta;
+}
+
+
+void BK_State::load_query(std::string filename)
+{
+    std::string line;
+    std::ifstream file(filename);
+
+    std::getline(file, line);       // eta value is listed first
+    eta = strtoul(line.c_str(), NULL, 10);
+    
+    // Load the subsequent query vertices
+    while (std::getline(file, line))
+    {
+        vertex v = strtoul(line.c_str(), NULL, 10);
+        Q.push_back(v);
+    }
+    std::sort(Q.begin(), Q.end());  // needs to be sorted for intersections
+}
+
 
 vertex BK_State::select_pivot()
 {
