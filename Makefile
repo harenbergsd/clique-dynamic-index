@@ -1,11 +1,14 @@
 DIR=./src/
 CXX=g++
-CXXFLAGS= -O3 -Wall -std=c++11
+CXXFLAGS= -O3 -Wall -std=c++11 -g
+OBJS= ${DIR}graph.o
+HEADS= ${DIR}state.h ${DIR}bk_state.h ${DIR}graph.h
+
 
 all: search 
 
-search: ${DIR}graph.o ${DIR}main.cpp
-	g++ -std=c++11 -O3 ${DIR}main.cpp -o search
+search: ${DIR}main.cpp ${OBJS} ${HEADS}
+	g++ -std=c++11 -O3 -o $@ $< ${OBJS} ${CXXFLAGS}
 
 %.o: %.cpp %.h
 	$(CXX) -o $@ -c $< $(CXXFLAGS)
