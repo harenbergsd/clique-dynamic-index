@@ -25,7 +25,7 @@ class BK_State : public State
             graph = Graph(data_path);
             if (query_path != "")
                 load_query(query_path);
-            P = graph.verts();
+            P = graph.get_verts();
         }
         
         /* A non-root states of the BK algorithm */

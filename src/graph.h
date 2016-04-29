@@ -1,4 +1,5 @@
 #include <iostream>
+#include <stdio.h>
 #include <fstream>
 #include <map>
 #include <string>
@@ -22,13 +23,15 @@ class Graph
         ulong nedges;
         
         Graph();
-        Graph(std::string);
+        Graph(std::string filename, bool binary=true);
 
-        void add_edge(vertex, vertex);
-        std::vector<vertex> verts();
+        std::vector<vertex> get_verts();
         inline std::vector<vertex>& neighbors(vertex);
         inline vertex degree(vertex);
         void display();
+        void write_binary(std::string);
+        void load(std::string);
+        void load_binary(std::string);
 };
 
 

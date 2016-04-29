@@ -8,21 +8,25 @@
 std::string data_path = "";
 std::string query_path = "";
 std::string output_path = "results.out";
+bool print_metrics = false;
 
-void usage(char *prog_name, const char *more) {
+void usage(char *prog_name, const char *more)
+{
     std::cerr << more;
-    std::cerr << "usage: " << prog_name << " <data_path> [-o output_path] [-q query_path]\n" << std::endl;
+    std::cerr << "usage: " << prog_name << " <data_path> [-o output_path] [-q query_path] [-v]\n" << std::endl;
     std::cerr << "-o path to output results" << std::endl;
     std::cerr << "-q query path" << std::endl;
+    std::cerr << "-v this flag indicates whether to print the metrics" << std::endl;
     exit(0);
 }
 
-void
-parse_args(int argc, char **argv) {
+
+void parse_args(int argc, char **argv)
+{
     if (argc<1)
         usage(argv[0], "Incorrect number of arguments\n");
     
-    for (int i = 1; i < argc; i++) 
+    for (int i=1; i<argc; i++) 
     {
         if(argv[i][0] == '-') 
         {
@@ -33,6 +37,9 @@ parse_args(int argc, char **argv) {
                     break;
                 case 'o':
                     output_path = argv[++i];
+                    break;
+                case 'v':
+                    print_metrics = true;
                     break;
             }
         } 
@@ -64,11 +71,11 @@ int main(int argc, char* argv[])
     timespec start, end;
     clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &start);
 
-    // Abstract graph search algorithm
+    // Generic graph search algorithm
     State *root = new BK_State(data_path, query_path);
     std::list<State*> frontier;
     frontier.push_front(root);
-    while (frontier.size() != 0)
+    while (!frontier.empty())
     {
         State *state = frontier.front();
         frontier.pop_front();
@@ -82,11 +89,12 @@ int main(int argc, char* argv[])
         delete state;
     }
     
-    //End timer
+    //Print metrics
     clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &end);
     double elapsed = (end.tv_sec-start.tv_sec)+(double)(end.tv_nsec-start.tv_nsec)/1000000000;
     std::cout.precision(2);
-    std::cout << "Total duration: " << std::fixed << elapsed << std::endl;
+    if (print_metrics)
+        std::cout << "Total duration: " << std::fixed << elapsed << std::endl;
 
     return 0;
 }
