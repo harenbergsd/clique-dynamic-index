@@ -25,12 +25,12 @@ void Graph::load_binary(std::string filename)
     FILE *fp = fopen(filename.c_str(), "rb");
     vertex v;
     vertex size;
-    while (fread(&v, sizeof(vertex), 1, fp) == 1)
+    while (fread(&v, sizeof(v), 1, fp) == 1)
     {
-        if (fread(&size, sizeof(vertex), 1, fp) != 1)
+        if (fread(&size, sizeof(size), 1, fp) != 1)
             exit(EXIT_FAILURE);
         std::vector<vertex> neighbors(size);
-        if (fread(&neighbors[0], sizeof(vertex), size, fp) != size)
+        if (fread(&neighbors[0], sizeof(neighbors[0]), size, fp) != size)
             exit(EXIT_FAILURE);
         adj_list.insert({v,neighbors});
         nverts ++;
@@ -107,7 +107,7 @@ void Graph::write_binary(std::string filename)
     }
     
     FILE *fp = fopen(filename.c_str(), "wb");
-    fwrite(&output[0], sizeof(vertex), output.size(), fp);
+    fwrite(&output[0], sizeof(output[0]), output.size(), fp);
     fclose(fp);
 }
 
