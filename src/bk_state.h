@@ -8,7 +8,6 @@ class BK_State : public State
 {
     private:
         vertex select_pivot();
-        std::vector<vertex> intersection(std::vector<vertex>&, std::vector<vertex>&);
         
     public:
         std::vector<vertex> R;   // current clique that is being built up
@@ -31,5 +30,8 @@ class BK_State : public State
         void output(std::ofstream &file);
         
         void serialize(FILE*);
-        static std::list<State*> deserialize(std::string, bool update);
+        static std::list<State*> initialize(std::string data_path);
+        static std::list<State*> deserialize(std::string data_path, std::string state_table, bool update);
 };
+        
+std::vector<vertex> intersection(std::vector<vertex>&, std::vector<vertex>&);

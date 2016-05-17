@@ -12,7 +12,8 @@ std::string output_path = "results.out";
 std::string state_path = "states.bin";
 std::vector<vertex> Q;   // query set
 vertex eta;              // bias parameter eta 
-std::function<std::list<State*>(std::string,bool)> deserialize = &BK_State::deserialize;
+std::function<std::list<State*>(std::string)> initialize = &BK_State::initialize;
+std::function<std::list<State*>(std::string,std::string,bool)> deserialize = &BK_State::deserialize;
 bool load_state_table = false;
 bool update_state_table = false;
 bool print_metrics = false;
@@ -51,7 +52,10 @@ void parse_args(int argc, char** argv)
                     break;
                 case 'a':
                     if (strcmp(argv[i+1],"bk") == 0)
+                    {
                         deserialize = &BK_State::deserialize;
+                        initialize = &BK_State::initialize;
+                    }
                     else
                         usage(argv[0], "Invalid algorithm selection\n");
                     i ++;
@@ -109,20 +113,26 @@ int main(int argc, char* argv[])
     if (query_path != "")
         load_query(query_path);
     
-    // Start timer
-    timespec start, end;
-    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &start);
+    // Initialize timers
+    timespec start_total, end_total;
+    timespec start_deserialize, end_deserialize;
+    clock_gettime(CLOCK_REALTIME, &start_total);
     long unsigned num_visited = 0;
 
     // Initialize frontier
     std::list<State*> frontier;
     if (!load_state_table)  // start at root node
     {
-        State* root = new BK_State(data_path, query_path);
-        frontier.push_back(root);
+        frontier = initialize(data_path);
+        //State* root = new BK_State(data_path, query_path);
+        //frontier.push_back(root);
     }
     else                    // load the frontier saved from a previous run
-        frontier = deserialize(state_path, update_state_table);
+    { 
+        clock_gettime(CLOCK_REALTIME, &start_deserialize);
+        frontier = deserialize(data_path, state_path, update_state_table);
+        clock_gettime(CLOCK_REALTIME, &end_deserialize);
+    }
 
     // Open output paths
     std::ofstream ofile;
@@ -165,12 +175,16 @@ int main(int argc, char* argv[])
         fclose(state_table);   
 
     // Print metrics
-    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &end);
-    double elapsed = (end.tv_sec-start.tv_sec)+(double)(end.tv_nsec-start.tv_nsec)/1000000000;
+    clock_gettime(CLOCK_REALTIME, &end_total);
+    double total_time = (end_total.tv_sec-start_total.tv_sec)+
+                        (double)(end_total.tv_nsec-start_total.tv_nsec)/1000000000;
+    double deserialize_time = (end_deserialize.tv_sec-start_deserialize.tv_sec)+
+                              (double)(end_deserialize.tv_nsec-start_deserialize.tv_nsec)/1000000000;
     std::cout.precision(3);
     if (print_metrics)
     {
-        std::cout << "Total duration: " << std::fixed << elapsed << std::endl;
+        std::cout << "Total duration: " << std::fixed << total_time << std::endl;
+        std::cout << "Deserialize duration: " << std::fixed << deserialize_time << std::endl;
         std::cout << "Num states visited: " << num_visited << std::endl;
     }
 

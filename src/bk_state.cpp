@@ -61,7 +61,7 @@ vertex BK_State::select_pivot()
 }
         
 
-inline std::vector<vertex> BK_State::intersection(std::vector<vertex> &S1, std::vector<vertex> &S2)
+inline std::vector<vertex> intersection(std::vector<vertex> &S1, std::vector<vertex> &S2)
 {
     std::vector<vertex> inter(S1.size());
     auto iv = set_intersection(S1.begin(), S1.end(),
@@ -90,9 +90,9 @@ std::list<State*> BK_State::successors()
     vertex u = select_pivot();
     std::vector<vertex> nbs = graph.neighbors(u);
     std::vector<vertex> diff(P.size());
-    auto iv = set_difference(P.begin(), P.end(),
+    auto it = set_difference(P.begin(), P.end(),
                              nbs.begin(), nbs.end(), diff.begin());
-    diff.resize(iv - diff.begin());
+    diff.resize(it - diff.begin());
 
     // Generate all the child states
     for (vertex v : diff)
@@ -132,7 +132,7 @@ void BK_State::serialize(FILE* fp)
     combined[1+R.size()] = P.size();
     for (unsigned i=0; i<P.size(); i++)
         combined[2+R.size()] = P[i];
-    
+     
     combined[2+R.size()+P.size()] = X.size();
     for (unsigned i=0; i<X.size(); i++)
         combined[3+R.size()+P.size()] = X[i];
@@ -141,7 +141,31 @@ void BK_State::serialize(FILE* fp)
 }
 
 
-std::list<State*> BK_State::deserialize(std::string filename, bool update_state_table)
+std::list<State*> BK_State::initialize(std::string data_path)
+{
+    graph = Graph(data_path);
+
+    std::list<State*> states;
+    std::vector<vertex> X;
+    for (vertex v : Q)
+    {
+        std::vector<vertex> R = {v};
+        std::vector<vertex> nbs = graph.neighbors(v);
+        
+        // P = n(v) \ X
+        std::vector<vertex> P(nbs.size());
+        auto it = std::set_difference(nbs.begin(), nbs.end(), X.begin(), X.end(), P.begin());
+        P.resize(it - P.begin());
+        
+        std::vector<vertex> Xnew = intersection(nbs, X);
+        states.push_back(new BK_State(R,P,Xnew));
+        X.push_back(v);
+    }
+    return states;
+}
+
+
+std::list<State*> BK_State::deserialize(std::string data_path, std::string filename, bool update_state_table)
 {
     FILE* state_table = fopen(filename.c_str(), "rb");
     FILE* new_state_table = NULL;
