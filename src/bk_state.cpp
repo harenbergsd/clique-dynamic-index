@@ -42,9 +42,8 @@ bool BK_State::is_valid()
 vertex BK_State::select_pivot()
 {
     // Combine P and X sets
-    std::vector<vertex> PX(P.size()+X.size());
-    PX.insert(PX.end(), P.begin(), P.end());
-    PX.insert(PX.end(), X.begin(), X.end());
+    std::vector<vertex> PX(P);
+    PX.insert(PX.begin(), X.begin(), X.end());
     
     vertex curr_pivot = P[0];
     vertex curr_degree = 0;
@@ -101,9 +100,9 @@ std::list<State*> BK_State::successors()
         
         // Build the new R, P, and X sets
         R.push_back(v);
-        std::vector<vertex> new_P = intersection(P, nbs);
-        std::vector<vertex> new_X = intersection(X, nbs);
-        children.push_back(new BK_State(R, new_P, new_X));
+        std::vector<vertex> Pnew = intersection(P, nbs);
+        std::vector<vertex> Xnew = intersection(X, nbs);
+        children.push_back(new BK_State(R, Pnew, Xnew));
         
         R.pop_back();   // we will reuse this set, so remove recently pushed v
         P.erase(find(P.begin(), P.end(), v));
@@ -146,6 +145,14 @@ std::list<State*> BK_State::initialize(std::string data_path)
     graph = Graph(data_path);
 
     std::list<State*> states;
+    if (Q.size() == 0)
+    {
+        std::vector<vertex> R, X;
+        std::vector<vertex> P = graph.get_verts();
+        states.push_back(new BK_State(R,P,X));
+        return states;
+    }
+    
     std::vector<vertex> X;
     for (vertex v : Q)
     {

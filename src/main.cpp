@@ -178,8 +178,11 @@ int main(int argc, char* argv[])
     clock_gettime(CLOCK_REALTIME, &end_total);
     double total_time = (end_total.tv_sec-start_total.tv_sec)+
                         (double)(end_total.tv_nsec-start_total.tv_nsec)/1000000000;
-    double deserialize_time = (end_deserialize.tv_sec-start_deserialize.tv_sec)+
-                              (double)(end_deserialize.tv_nsec-start_deserialize.tv_nsec)/1000000000;
+    double deserialize_time = 0.0;
+    if (load_state_table)
+        deserialize_time = (end_deserialize.tv_sec-start_deserialize.tv_sec)+
+                           (double)(end_deserialize.tv_nsec-start_deserialize.tv_nsec)/1000000000;
+    
     std::cout.precision(3);
     if (print_metrics)
     {
