@@ -29,11 +29,16 @@ bool BK_State::is_valid()
 {
     if (Q.size()==0 || eta<=0)
         return true;
-    vertex count = 0;
-    for (vertex v : Q)
+    
+    vertex count = intersection(Q, P).size();
+    if (count >= eta)
+        return true;
+    
+    for (vertex v : R)
     {
-        count += std::find(R.begin(), R.end(), v) != R.end();
-        count += std::find(P.begin(), P.end(), v) != P.end();
+        count += std::binary_search(Q.begin(), Q.end(), v);
+        if (count >= eta)
+            return true;
     }
     return count >= eta;
 }
