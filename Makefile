@@ -1,7 +1,7 @@
 DIR=./src/
 CXX=g++
-CXXFLAGS= -O3 -Wall -std=c++11 -g -lrt
-OBJS= ${DIR}graph.o ${DIR}bk_state.o
+CXXFLAGS= -O3 -Wall -std=c++11 -lrt -g
+OBJS= ${DIR}graph.o ${DIR}bk_state.o ${DIR}util.o
 HEADS= ${DIR}state.h ${DIR}bk_state.h ${DIR}graph.h
 
 

@@ -5,15 +5,15 @@
 #include "graph.h"
 #include "state.h"
 #include "bk_state.h"
+#include "util.h"
 
 std::string data_path = "";
 std::string query_path = "";
 std::string output_path = "results.out";
 std::string state_path = "states.bin";
-std::vector<vertex> Q;   // query set
-vertex eta;              // bias parameter eta 
-std::function<std::list<State*>(std::string)> initialize = &BK_State::initialize;
-std::function<std::list<State*>(std::string,std::string,bool)> deserialize = &BK_State::deserialize;
+std::string seed_path = "seeds.bin";
+Query Q;
+std::function<std::list<State*>(bool,bool,std::vector<vertex>&)> initialize= &BK_State::initialize;
 bool load_state_table = false;
 bool update_state_table = false;
 bool print_metrics = false;
@@ -52,10 +52,7 @@ void parse_args(int argc, char** argv)
                     break;
                 case 'a':
                     if (strcmp(argv[i+1],"bk") == 0)
-                    {
-                        deserialize = &BK_State::deserialize;
                         initialize = &BK_State::initialize;
-                    }
                     else
                         usage(argv[0], "Invalid algorithm selection\n");
                     i ++;
@@ -88,22 +85,7 @@ void parse_args(int argc, char** argv)
 }
 
 
-void load_query(std::string filename)
-{
-    std::string line;
-    std::ifstream file(filename);
 
-    std::getline(file, line);       // eta value is listed first
-    eta = strtoul(line.c_str(), NULL, 10);
-    
-    // Load the subsequent query vertices
-    while (std::getline(file, line))
-    {
-        vertex v = strtoul(line.c_str(), NULL, 10);
-        Q.push_back(v);
-    }
-    std::sort(Q.begin(), Q.end());  // needs to be sorted for intersections
-}
 
 
 int main(int argc, char* argv[])
@@ -111,35 +93,46 @@ int main(int argc, char* argv[])
     // Handle arguments
     parse_args(argc, argv);
     if (query_path != "")
-        load_query(query_path);
+        util::load_query(query_path);
     
     // Initialize timers
     timespec start_total, end_total;
-    timespec start_deserialize, end_deserialize;
+    timespec start_initialize, end_initialize;
     clock_gettime(CLOCK_REALTIME, &start_total);
     long unsigned num_visited = 0;
 
     // Initialize frontier
-    std::list<State*> frontier;
-    if (!load_state_table)  // start at root node
+    clock_gettime(CLOCK_REALTIME, &start_initialize);
+    std::vector<vertex>& new_seeds = Q.verts;
+    if (load_state_table)
     {
-        frontier = initialize(data_path);
-        //State* root = new BK_State(data_path, query_path);
-        //frontier.push_back(root);
+        std::vector<vertex> prev_seeds = util::load_seeds(seed_path);
+        new_seeds = util::difference(Q.verts, prev_seeds);
+        if (update_state_table)
+        {
+            std::vector<vertex> seeds(prev_seeds.size()+new_seeds.size());
+            std::merge(prev_seeds.begin(), prev_seeds.end(), new_seeds.begin(), new_seeds.end(), seeds.begin());
+
+        }
     }
-    else                    // load the frontier saved from a previous run
-    { 
-        clock_gettime(CLOCK_REALTIME, &start_deserialize);
-        frontier = deserialize(data_path, state_path, update_state_table);
-        clock_gettime(CLOCK_REALTIME, &end_deserialize);
-    }
+    for (vertex v : new_seeds)
+        std::cout << " " << v;
+    std::cout << std::endl;
+    exit(0);
+    std::list<State*> frontier = initialize(update_state_table, load_state_table, new_seeds);
+    clock_gettime(CLOCK_REALTIME, &end_initialize);
 
     // Open output paths
     std::ofstream ofile;
     ofile.open(output_path);
     FILE* state_table = NULL;
     if (update_state_table)
-        state_table = fopen(state_path.c_str(), "wb");
+    {
+        if (load_state_table)   // we have already written some states
+            state_table = fopen(state_path.c_str(), "ab");
+        else
+            state_table = fopen(state_path.c_str(), "wb");
+    }
     
     // Generic graph search algorithm
     while (!frontier.empty()) 
@@ -178,16 +171,16 @@ int main(int argc, char* argv[])
     clock_gettime(CLOCK_REALTIME, &end_total);
     double total_time = (end_total.tv_sec-start_total.tv_sec)+
                         (double)(end_total.tv_nsec-start_total.tv_nsec)/1000000000;
-    double deserialize_time = 0.0;
+    double initialize_time = 0.0;
     if (load_state_table)
-        deserialize_time = (end_deserialize.tv_sec-start_deserialize.tv_sec)+
-                           (double)(end_deserialize.tv_nsec-start_deserialize.tv_nsec)/1000000000;
+        initialize_time = (end_initialize.tv_sec-start_initialize.tv_sec)+
+                          (double)(end_initialize.tv_nsec-start_initialize.tv_nsec)/1000000000;
     
     std::cout.precision(3);
     if (print_metrics)
     {
         std::cout << "Total duration: " << std::fixed << total_time << std::endl;
-        std::cout << "Deserialize duration: " << std::fixed << deserialize_time << std::endl;
+        std::cout << "Initialize duration: " << std::fixed << initialize_time << std::endl;
         std::cout << "Num states visited: " << num_visited << std::endl;
     }
 

@@ -1,16 +1,9 @@
 #include "bk_state.h"
 
 static Graph graph;             // global data used by 
-extern std::vector<vertex> Q;   // query set
-extern vertex eta;              // bias parameter eta 
-
-
-/* The initial (root) state of the BK algorithm */
-BK_State::BK_State(std::string data_path, std::string query_path)
-{
-    graph = Graph(data_path);
-    P = graph.get_verts();
-}
+extern Query Q;   // query set
+extern std::string data_path;
+extern std::string state_path;
 
 
 /* A non-root states of the BK algorithm */
@@ -27,28 +20,30 @@ BK_State::~BK_State(){}   // destructor doesn't need anything special
 
 bool BK_State::is_valid()
 {
-    if (Q.size()==0 || eta<=0)
+    if (Q.verts.size()==0 || Q.eta<=0)
         return true;
     
-    vertex count = intersection(Q, P).size();
-    if (count >= eta)
+    vertex count = util::intersection(Q.verts, P).size();
+    if (count >= Q.eta)
         return true;
     
     for (vertex v : R)
     {
-        count += std::binary_search(Q.begin(), Q.end(), v);
-        if (count >= eta)
+        count += std::binary_search(Q.verts.begin(), Q.verts.end(), v);
+        if (count >= Q.eta)
             return true;
     }
-    return count >= eta;
+    return count >= Q.eta;
 }
 
 
 vertex BK_State::select_pivot()
 {
     // Combine P and X sets
-    std::vector<vertex> PX(P);
-    PX.insert(PX.begin(), X.begin(), X.end());
+    std::vector<vertex> PX;
+    PX.reserve(P.size()+X.size());
+    PX.insert(PX.end(), P.begin(), P.end());
+    PX.insert(PX.end(), X.begin(), X.end());
     
     vertex curr_pivot = P[0];
     vertex curr_degree = 0;
@@ -62,16 +57,6 @@ vertex BK_State::select_pivot()
         }
     }
     return curr_pivot;
-}
-        
-
-inline std::vector<vertex> intersection(std::vector<vertex> &S1, std::vector<vertex> &S2)
-{
-    std::vector<vertex> inter(S1.size());
-    auto iv = set_intersection(S1.begin(), S1.end(),
-                        S2.begin(), S2.end(), inter.begin());
-    inter.resize(iv - inter.begin());
-    return inter;
 }
         
 
@@ -93,10 +78,7 @@ std::list<State*> BK_State::successors()
     // Perform P \ N(u), where u is the pivot vertex
     vertex u = select_pivot();
     std::vector<vertex> nbs = graph.neighbors(u);
-    std::vector<vertex> diff(P.size());
-    auto it = set_difference(P.begin(), P.end(),
-                             nbs.begin(), nbs.end(), diff.begin());
-    diff.resize(it - diff.begin());
+    std::vector<vertex> diff = util::difference(P, nbs);
 
     // Generate all the child states
     for (vertex v : diff)
@@ -105,8 +87,8 @@ std::list<State*> BK_State::successors()
         
         // Build the new R, P, and X sets
         R.push_back(v);
-        std::vector<vertex> Pnew = intersection(P, nbs);
-        std::vector<vertex> Xnew = intersection(X, nbs);
+        std::vector<vertex> Pnew = util::intersection(P, nbs);
+        std::vector<vertex> Xnew = util::intersection(X, nbs);
         children.push_back(new BK_State(R, Pnew, Xnew));
         
         R.pop_back();   // we will reuse this set, so remove recently pushed v
@@ -145,31 +127,17 @@ void BK_State::serialize(FILE* fp)
 }
 
 
-std::list<State*> BK_State::initialize(std::string data_path)
+std::list<State*> BK_State::roots_for_verts(std::vector<vertex>& verts)
 {
-    graph = Graph(data_path);
-
     std::list<State*> states;
-    if (Q.size() == 0)
-    {
-        std::vector<vertex> R, X;
-        std::vector<vertex> P = graph.get_verts();
-        states.push_back(new BK_State(R,P,X));
-        return states;
-    }
-    
     std::vector<vertex> X;
-    for (vertex v : Q)
+    for (vertex v : verts)
     {
         std::vector<vertex> R = {v};
         std::vector<vertex> nbs = graph.neighbors(v);
         
-        // P = n(v) \ X
-        std::vector<vertex> P(nbs.size());
-        auto it = std::set_difference(nbs.begin(), nbs.end(), X.begin(), X.end(), P.begin());
-        P.resize(it - P.begin());
-        
-        std::vector<vertex> Xnew = intersection(nbs, X);
+        std::vector<vertex> P = util::difference(nbs, X);
+        std::vector<vertex> Xnew = util::intersection(nbs, X);
         states.push_back(new BK_State(R,P,Xnew));
         X.push_back(v);
     }
@@ -177,11 +145,30 @@ std::list<State*> BK_State::initialize(std::string data_path)
 }
 
 
-std::list<State*> BK_State::deserialize(std::string data_path, std::string filename, bool update_state_table)
+std::list<State*> BK_State::initialize(bool load_state_table, bool update_state_table, std::vector<vertex>& seeds)
 {
-    FILE* state_table = fopen(filename.c_str(), "rb");
+    if (! load_state_table)
+    {
+        graph = Graph(data_path);
+        if (Q.verts.size()==0 || Q.verts.size()==graph.nverts)
+        {
+            std::vector<vertex> R, X;
+            std::vector<vertex> P = graph.get_verts();
+            return {new BK_State(R,P,X)};
+        }
+        return roots_for_verts(Q.verts);
+    }
+    std::list<State*> states = roots_for_verts(seeds);
+    states.splice(states.end(), deserialize(update_state_table));
+    return states;
+}
+
+
+std::list<State*> BK_State::deserialize(bool update_state_table)
+{
+    FILE* state_table = fopen(state_path.c_str(), "rb");
     FILE* new_state_table = NULL;
-    std::string tmp_filename = filename+".tmp";
+    std::string tmp_filename = state_path+".tmp";
     if (update_state_table)
         new_state_table = fopen(tmp_filename.c_str(), "wb");
     
@@ -223,10 +210,8 @@ std::list<State*> BK_State::deserialize(std::string data_path, std::string filen
         fclose(new_state_table);
         
         // Replace old state table with the new one
-        std::ifstream src(tmp_filename, std::ios::binary);
-        std::ofstream dst(filename, std::ios::binary);
-        dst << src.rdbuf();
-        std::remove(tmp_filename.c_str());  // delete tmp file
+        std::remove(state_path.c_str());
+        std::rename(tmp_filename.c_str(), state_path.c_str());
     }
     return states;
 }
