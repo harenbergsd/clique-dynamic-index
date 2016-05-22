@@ -13,7 +13,7 @@ std::string output_path = "results.out";
 std::string state_path = "states.bin";
 std::string seed_path = "seeds.bin";
 Query Q;
-std::function<std::list<State*>(bool,bool,std::vector<vertex>&)> initialize= &BK_State::initialize;
+std::function<std::list<State*>(bool,bool)> initialize= &BK_State::initialize;
 bool load_state_table = false;
 bool update_state_table = false;
 bool print_metrics = false;
@@ -103,23 +103,7 @@ int main(int argc, char* argv[])
 
     // Initialize frontier
     clock_gettime(CLOCK_REALTIME, &start_initialize);
-    std::vector<vertex>& new_seeds = Q.verts;
-    if (load_state_table)
-    {
-        std::vector<vertex> prev_seeds = util::load_seeds(seed_path);
-        new_seeds = util::difference(Q.verts, prev_seeds);
-        if (update_state_table)
-        {
-            std::vector<vertex> seeds(prev_seeds.size()+new_seeds.size());
-            std::merge(prev_seeds.begin(), prev_seeds.end(), new_seeds.begin(), new_seeds.end(), seeds.begin());
-
-        }
-    }
-    for (vertex v : new_seeds)
-        std::cout << " " << v;
-    std::cout << std::endl;
-    exit(0);
-    std::list<State*> frontier = initialize(update_state_table, load_state_table, new_seeds);
+    std::list<State*> frontier = initialize(update_state_table, load_state_table);
     clock_gettime(CLOCK_REALTIME, &end_initialize);
 
     // Open output paths

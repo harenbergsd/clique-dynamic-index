@@ -31,7 +31,7 @@ class BK_State : public State
         void output(std::ofstream &file);
         
         void serialize(FILE*);
-        static std::list<State*> initialize(bool load_state_table, bool update_state_table, std::vector<vertex>&);
+        static std::list<State*> initialize(bool load_state_table, bool update_state_table);
         static std::list<State*>   deserialize(bool update_state_table);
         static std::list<State*> roots_for_verts(std::vector<vertex>&);
 };

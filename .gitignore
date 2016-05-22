@@ -4,4 +4,5 @@ src/*.o
 *.swp
 results.out
 states.bin
+seeds.bin
 data/

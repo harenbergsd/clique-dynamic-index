@@ -145,22 +145,40 @@ std::list<State*> BK_State::roots_for_verts(std::vector<vertex>& verts)
 }
 
 
-std::list<State*> BK_State::initialize(bool load_state_table, bool update_state_table, std::vector<vertex>& seeds)
+std::list<State*> BK_State::initialize(bool update_state_table, bool _state_table)
 {
-    if (! load_state_table)
+    if (!load_state_table)
     {
         graph = Graph(data_path);
         if (Q.verts.size()==0 || Q.verts.size()==graph.nverts)
         {
             std::vector<vertex> R, X;
             std::vector<vertex> P = graph.get_verts();
+            if (update_state_table)
+                util::write_seeds(P);
             return {new BK_State(R,P,X)};
         }
-        return roots_for_verts(Q.verts);
+        else
+        {
+            if (update_state_table)
+                util::write_seeds(Q.verts);
+            return roots_for_verts(Q.verts);
+        }
     }
-    std::list<State*> states = roots_for_verts(seeds);
-    states.splice(states.end(), deserialize(update_state_table));
-    return states;
+    else    // load the saved states
+    {
+        std::vector<vertex> prev_seeds = util::load_seeds();
+        std::vector<vertex> new_seeds = util::difference(Q.verts, prev_seeds);
+        if (update_state_table)
+        {
+            std::vector<vertex> seeds(prev_seeds.size()+new_seeds.size());
+            std::merge(prev_seeds.begin(), prev_seeds.end(), new_seeds.begin(), new_seeds.end(), seeds.begin());
+            util::write_seeds(seeds);
+        }
+        std::list<State*> states = roots_for_verts(new_seeds);
+        states.splice(states.end(), deserialize(update_state_table));
+        return states;
+    }
 }
 
 
