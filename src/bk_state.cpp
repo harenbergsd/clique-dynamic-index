@@ -127,10 +127,14 @@ void BK_State::serialize(FILE* fp)
 }
 
 
-std::list<State*> BK_State::roots_for_verts(std::vector<vertex>& verts)
+std::list<State*> BK_State::roots_for_seeds(std::vector<vertex>& verts, std::vector<vertex> X)
 {
+    // If |X| > 0 then we must insert into X to keep it ordered
+    bool insert = false;
+    if (X.size() > 0)
+        insert = true;
+    
     std::list<State*> states;
-    std::vector<vertex> X;
     for (vertex v : verts)
     {
         std::vector<vertex> R = {v};
@@ -139,13 +143,16 @@ std::list<State*> BK_State::roots_for_verts(std::vector<vertex>& verts)
         std::vector<vertex> P = util::difference(nbs, X);
         std::vector<vertex> Xnew = util::intersection(nbs, X);
         states.push_back(new BK_State(R,P,Xnew));
-        X.push_back(v);
+        if (insert)
+            X.insert(std::lower_bound(X.begin(),X.end(),v), v);
+        else
+            X.push_back(v);
     }
     return states;
 }
 
 
-std::list<State*> BK_State::initialize(bool update_state_table, bool _state_table)
+std::list<State*> BK_State::initialize(bool update_state_table, bool load_state_table)
 {
     if (!load_state_table)
     {
@@ -162,7 +169,7 @@ std::list<State*> BK_State::initialize(bool update_state_table, bool _state_tabl
         {
             if (update_state_table)
                 util::write_seeds(Q.verts);
-            return roots_for_verts(Q.verts);
+            return roots_for_seeds(Q.verts);
         }
     }
     else    // load the saved states
@@ -175,8 +182,12 @@ std::list<State*> BK_State::initialize(bool update_state_table, bool _state_tabl
             std::merge(prev_seeds.begin(), prev_seeds.end(), new_seeds.begin(), new_seeds.end(), seeds.begin());
             util::write_seeds(seeds);
         }
-        std::list<State*> states = roots_for_verts(new_seeds);
-        states.splice(states.end(), deserialize(update_state_table));
+        std::list<State*> states = deserialize(update_state_table);
+        if (new_seeds.size() > 0)
+        {
+            graph = Graph(data_path);
+            states.splice(states.end(), roots_for_seeds(new_seeds, prev_seeds));
+        }
         return states;
     }
 }
