@@ -124,6 +124,7 @@ int main(int argc, char* argv[])
         num_visited ++;
         State* state = frontier.back();
         frontier.pop_back();
+        
         if (state->is_goal())
         {
             state->output(ofile);

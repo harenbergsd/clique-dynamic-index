@@ -16,6 +16,15 @@ BK_State::BK_State(std::unordered_set<vertex> &R,
     this->X = X;
 }
 
+BK_State::BK_State(const std::vector<vertex> &R, 
+                   const std::vector<vertex> &P, 
+                   const std::vector<vertex> &X)
+{
+    this->R = std::unordered_set<vertex>(R.begin(), R.end());
+    this->P = std::unordered_set<vertex>(P.begin(), P.end());
+    this->X = std::unordered_set<vertex>(X.begin(), X.end());
+}
+
 
 BK_State::~BK_State(){}   // destructor doesn't need anything special
 
@@ -130,13 +139,8 @@ void BK_State::serialize(FILE* fp)
 }
 
 
-std::list<State*> BK_State::roots_for_seeds(std::unordered_set<vertex>& verts, std::unordered_set<vertex> X)
+std::list<State*> BK_State::roots_for_seeds(std::unordered_set<vertex>& verts, std::unordered_set<vertex> &X)
 {
-    // If |X| > 0 then we must insert into X to keep it ordered
-    bool insert = false;
-    if (X.size() > 0)
-        insert = true;
-    
     std::list<State*> states;
     for (vertex v : verts)
     {
@@ -146,10 +150,7 @@ std::list<State*> BK_State::roots_for_seeds(std::unordered_set<vertex>& verts, s
         std::unordered_set<vertex> P = util::difference(nbs, X);
         std::unordered_set<vertex> Xnew = util::intersection(nbs, X);
         states.push_back(new BK_State(R,P,Xnew));
-        if (insert)
-            X.insert(std::lower_bound(X.begin(),X.end(),v), v);
-        else
-            X.insert(v);
+        X.insert(v);
     }
     return states;
 }
@@ -172,7 +173,8 @@ std::list<State*> BK_State::initialize(bool update_state_table, bool load_state_
         {
             if (update_state_table)
                 util::write_seeds(Q.verts);
-            return roots_for_seeds(Q.verts);
+            std::unordered_set<vertex> X;
+            return roots_for_seeds(Q.verts, X);
         }
     }
     else    // load the saved states
@@ -225,10 +227,7 @@ std::list<State*> BK_State::deserialize(bool update_state_table)
         if (fread(&X[0], sizeof(X[0]), size, state_table) != size)
             exit(EXIT_FAILURE);
         
-        std::unordered_set<vertex> Rset(R.begin(), R.end());
-        std::unordered_set<vertex> Pset(P.begin(), P.end());
-        std::unordered_set<vertex> Xset(X.begin(), X.end());
-        State* state = new BK_State(Rset, Pset, Xset);
+        State* state = new BK_State(R, P, X);
         if (state->is_valid())
             states.push_back(state);
         else    // this state will not be examined further
