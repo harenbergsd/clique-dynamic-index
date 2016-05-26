@@ -7,7 +7,9 @@ extern std::string state_path;
 
 
 /* A non-root states of the BK algorithm */
-BK_State::BK_State(std::vector<vertex> &R, std::vector<vertex> &P, std::vector<vertex> &X)
+BK_State::BK_State(std::unordered_set<vertex> &R, 
+                   std::unordered_set<vertex> &P, 
+                   std::unordered_set<vertex> &X)
 {
     this->R = R;
     this->P = P;
@@ -27,29 +29,22 @@ bool BK_State::is_valid()
     if (count >= Q.eta)
         return true;
     
-    for (vertex v : R)
-    {
-        count += std::binary_search(Q.verts.begin(), Q.verts.end(), v);
-        if (count >= Q.eta)
-            return true;
-    }
+    count += util::intersection(R, Q.verts).size();
     return count >= Q.eta;
 }
 
 
-vertex BK_State::select_pivot()
+vertex BK_State::select_pivot(std::unordered_set<vertex>& P, std::unordered_set<vertex>& X)
 {
     // Combine P and X sets
-    std::vector<vertex> PX;
-    PX.reserve(P.size()+X.size());
-    PX.insert(PX.end(), P.begin(), P.end());
-    PX.insert(PX.end(), X.begin(), X.end());
+    std::unordered_set<vertex> PX(P);
+    PX.insert(X.begin(), X.end());
     
-    vertex curr_pivot = P[0];
+    vertex curr_pivot = 0;
     vertex curr_degree = 0;
-    for (auto v : PX) 
+    for (vertex v : PX) 
     {
-        vertex degree = graph.degree(v);
+        vertex degree = util::intersection(graph.neighbors(v),P).size();
         if (degree >= curr_degree) 
         {
             curr_pivot = v;
@@ -76,34 +71,41 @@ std::list<State*> BK_State::successors()
         return children;
 
     // Perform P \ N(u), where u is the pivot vertex
-    vertex u = select_pivot();
-    std::vector<vertex> nbs = graph.neighbors(u);
-    std::vector<vertex> diff = util::difference(P, nbs);
-
+    vertex u = select_pivot(P, X);
+    std::unordered_set<vertex>& nbs = graph.neighbors(u);
+    std::unordered_set<vertex> diff = util::difference(P, nbs);
+    
     // Generate all the child states
     for (vertex v : diff)
     {
-        nbs = graph.neighbors(v);
+        std::unordered_set<vertex>& nbs = graph.neighbors(v);
         
         // Build the new R, P, and X sets
-        R.push_back(v);
-        std::vector<vertex> Pnew = util::intersection(P, nbs);
-        std::vector<vertex> Xnew = util::intersection(X, nbs);
+        R.insert(v);
+        std::unordered_set<vertex> Pnew = util::intersection(nbs, P);
+        std::unordered_set<vertex> Xnew = util::intersection(nbs, X);
         children.push_back(new BK_State(R, Pnew, Xnew));
-        
-        R.pop_back();   // we will reuse this set, so remove recently pushed v
-        P.erase(find(P.begin(), P.end(), v));
-        X.insert(std::lower_bound(X.begin(), X.end(), v), v);
+
+        R.erase(v);   // we will reuse this set, so remove recently pushed v
+        P.erase(v);
+        X.insert(v);
     }
+    
     return children;
 }
 
 
 void BK_State::output(std::ofstream &file)
 {
-    for (vertex i=0; i<(vertex)R.size()-1; i++)
-        file << R[i] << " ";
-    file << R[R.size()-1] << std::endl;
+    vertex count = 0;
+    for (vertex v : R)
+    {
+        count ++;
+        file << v;
+        if (count != R.size())
+            file << " ";
+    }
+    file << std::endl;
 }
 
 
@@ -111,23 +113,24 @@ void BK_State::serialize(FILE* fp)
 {
     std::vector<vertex> combined(R.size()+P.size()+X.size()+3);
     
-    combined[0] = R.size();
-    for (unsigned i=0; i<R.size(); i++)
-        combined[1+i] = R[i];
+    int i = 0;
+    combined[i++] = R.size();
+    for (vertex v : R)
+        combined[i++] = v;
     
-    combined[1+R.size()] = P.size();
-    for (unsigned i=0; i<P.size(); i++)
-        combined[2+R.size()] = P[i];
+    combined[i++] = P.size();
+    for (vertex v : P)
+        combined[i++] = v;
      
-    combined[2+R.size()+P.size()] = X.size();
-    for (unsigned i=0; i<X.size(); i++)
-        combined[3+R.size()+P.size()] = X[i];
+    combined[i++] = X.size();
+    for (vertex v : X)
+        combined[i++] = v;
     
     fwrite(&combined[0], sizeof(vertex), combined.size(), fp);
 }
 
 
-std::list<State*> BK_State::roots_for_seeds(std::vector<vertex>& verts, std::vector<vertex> X)
+std::list<State*> BK_State::roots_for_seeds(std::unordered_set<vertex>& verts, std::unordered_set<vertex> X)
 {
     // If |X| > 0 then we must insert into X to keep it ordered
     bool insert = false;
@@ -137,16 +140,16 @@ std::list<State*> BK_State::roots_for_seeds(std::vector<vertex>& verts, std::vec
     std::list<State*> states;
     for (vertex v : verts)
     {
-        std::vector<vertex> R = {v};
-        std::vector<vertex> nbs = graph.neighbors(v);
+        std::unordered_set<vertex> R = {v};
+        std::unordered_set<vertex>& nbs = graph.neighbors(v);
         
-        std::vector<vertex> P = util::difference(nbs, X);
-        std::vector<vertex> Xnew = util::intersection(nbs, X);
+        std::unordered_set<vertex> P = util::difference(nbs, X);
+        std::unordered_set<vertex> Xnew = util::intersection(nbs, X);
         states.push_back(new BK_State(R,P,Xnew));
         if (insert)
             X.insert(std::lower_bound(X.begin(),X.end(),v), v);
         else
-            X.push_back(v);
+            X.insert(v);
     }
     return states;
 }
@@ -159,8 +162,8 @@ std::list<State*> BK_State::initialize(bool update_state_table, bool load_state_
         graph = Graph(data_path);
         if (Q.verts.size()==0 || Q.verts.size()==graph.nverts)
         {
-            std::vector<vertex> R, X;
-            std::vector<vertex> P = graph.get_verts();
+            std::unordered_set<vertex> R, X;
+            std::unordered_set<vertex> P = graph.get_verts();
             if (update_state_table)
                 util::write_seeds(P);
             return {new BK_State(R,P,X)};
@@ -174,12 +177,12 @@ std::list<State*> BK_State::initialize(bool update_state_table, bool load_state_
     }
     else    // load the saved states
     {
-        std::vector<vertex> prev_seeds = util::load_seeds();
-        std::vector<vertex> new_seeds = util::difference(Q.verts, prev_seeds);
+        std::unordered_set<vertex> prev_seeds = util::load_seeds();
+        std::unordered_set<vertex> new_seeds = util::difference(Q.verts, prev_seeds);
         if (update_state_table)
         {
-            std::vector<vertex> seeds(prev_seeds.size()+new_seeds.size());
-            std::merge(prev_seeds.begin(), prev_seeds.end(), new_seeds.begin(), new_seeds.end(), seeds.begin());
+            std::unordered_set<vertex> seeds(prev_seeds.begin(), prev_seeds.end());
+            seeds.insert(new_seeds.begin(), new_seeds.end());
             util::write_seeds(seeds);
         }
         std::list<State*> states = deserialize(update_state_table);
@@ -222,7 +225,10 @@ std::list<State*> BK_State::deserialize(bool update_state_table)
         if (fread(&X[0], sizeof(X[0]), size, state_table) != size)
             exit(EXIT_FAILURE);
         
-        State* state = new BK_State(R, P, X);
+        std::unordered_set<vertex> Rset(R.begin(), R.end());
+        std::unordered_set<vertex> Pset(P.begin(), P.end());
+        std::unordered_set<vertex> Xset(X.begin(), X.end());
+        State* state = new BK_State(Rset, Pset, Xset);
         if (state->is_valid())
             states.push_back(state);
         else    // this state will not be examined further

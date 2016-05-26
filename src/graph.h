@@ -4,10 +4,10 @@
 #include <map>
 #include <string>
 #include <sstream>
-#include <vector>
 #include <algorithm>
-#include <unordered_map>
 #include <vector>
+#include <unordered_map>
+#include <unordered_set>
 
 #pragma once
 
@@ -16,7 +16,7 @@ typedef unsigned vertex;
 class Graph 
 {
     private:
-        std::unordered_map<unsigned, std::vector<unsigned> > adj_list;
+        std::unordered_map<unsigned, std::unordered_set<unsigned> > adj_list;
     
     public:
         vertex nverts;
@@ -25,8 +25,8 @@ class Graph
         Graph();
         Graph(std::string filename, bool binary=true);
 
-        std::vector<vertex> get_verts();
-        inline std::vector<vertex>& neighbors(vertex);
+        std::unordered_set<vertex> get_verts();
+        inline std::unordered_set<vertex>& neighbors(vertex);
         inline vertex degree(vertex);
         void display();
         void write_binary(std::string);
@@ -40,7 +40,7 @@ inline vertex Graph::degree(vertex v)
     return neighbors(v).size();
 }
 
-inline std::vector<vertex>& Graph::neighbors(vertex v)
+inline std::unordered_set<vertex>& Graph::neighbors(vertex v)
 {
     return adj_list[v];
 }

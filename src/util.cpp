@@ -17,21 +17,21 @@ namespace util
         while (std::getline(file, line))
         {
             vertex v = strtoul(line.c_str(), NULL, 10);
-            Q.verts.push_back(v);
+            Q.verts.insert(v);
         }
-        std::sort(Q.verts.begin(), Q.verts.end());  // needs to be sorted for set operations
     }
     
     
-    void write_seeds(std::vector<vertex>& seeds)
+    void write_seeds(std::unordered_set<vertex>& seeds)
     {
+        std::vector<vertex> vec(seeds.begin(), seeds.end());
         FILE* fp = fopen(seed_path.c_str(), "wb");
-        fwrite(&seeds[0], sizeof(seeds[0]), seeds.size(), fp);
+        fwrite(&vec[0], sizeof(vec[0]), vec.size(), fp);
         fclose(fp);
     }
     
     
-    std::vector<vertex> load_seeds()
+    std::unordered_set<vertex> load_seeds()
     {
         FILE* fp = fopen(seed_path.c_str(), "rb");
         
@@ -40,10 +40,11 @@ namespace util
         vertex size = ftell(fp)/sizeof(vertex);
         rewind(fp);
         
-        std::vector<vertex> seeds(size);
-        if (fread(&seeds[0], sizeof(seeds[0]), size, fp) != size)
+        std::vector<vertex> vec(size);
+        if (fread(&vec[0], sizeof(vec[0]), size, fp) != size)
             exit(EXIT_FAILURE);
-    
+        
+        std::unordered_set<vertex> seeds(vec.begin(), vec.end());
         return seeds;
     }
 

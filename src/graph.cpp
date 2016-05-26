@@ -32,7 +32,7 @@ void Graph::load_binary(std::string filename)
         std::vector<vertex> neighbors(size);
         if (fread(&neighbors[0], sizeof(neighbors[0]), size, fp) != size)
             exit(EXIT_FAILURE);
-        adj_list.insert({v,neighbors});
+        adj_list.insert({v,std::unordered_set<vertex>(neighbors.begin(), neighbors.end())});
         nverts ++;
         nedges += size;
     }
@@ -65,39 +65,31 @@ void Graph::load(std::string filename)
         // Check if the vertex is already in the adjacency list
         if (adj_list.count(u) == 0) 
         {
-            adj_list.insert({u,std::vector<vertex>()});
+            adj_list.insert({u,std::unordered_set<vertex>()});
             nverts ++;
         }
         if (adj_list.count(v) == 0) 
         {
-            adj_list.insert({v,std::vector<vertex>()});
+            adj_list.insert({v,std::unordered_set<vertex>()});
             nverts ++;
         }
-        adj_list[u].push_back(v);
-        adj_list[v].push_back(u);
+        adj_list[u].insert(v);
+        adj_list[v].insert(u);
     }
-
-    for (auto &kv : adj_list)
-        std::sort(kv.second.begin(), kv.second.end());
 }
 
 
-std::vector<vertex> Graph::get_verts()
+std::unordered_set<vertex> Graph::get_verts()
 {
-    int index = 0;
-    std::vector<vertex> verts(nverts);
+    std::unordered_set<vertex> verts(nverts);
     for (auto kv : adj_list)
-    {
-        verts[index++] = kv.first;
-    }
-    std::sort(verts.begin(), verts.end());
+        verts.insert(kv.first);
     return verts;
 }
 
 
 void Graph::write_binary(std::string filename)
 {
-    
     std::vector<vertex> output;
     for (auto kv : adj_list)
     {

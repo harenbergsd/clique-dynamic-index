@@ -6,33 +6,48 @@
 class Query
 {
     public:
-        std::vector<vertex> verts;
+        std::unordered_set<vertex> verts;
         vertex eta;
 };
 
 
 namespace util
 {
-    std::vector<vertex> load_seeds();
-    void write_seeds(std::vector<vertex>&);
+    std::unordered_set<vertex> load_seeds();
+    void write_seeds(std::unordered_set<vertex>&);
     void load_query(std::string filename);
     
-    inline std::vector<vertex> intersection(std::vector<vertex> &S1, std::vector<vertex> &S2)
+
+    inline std::unordered_set<vertex>
+    intersection(const std::unordered_set<vertex>& S1, const std::unordered_set<vertex>& S2)
     {
-        std::vector<vertex> inter(S1.size());
-        auto it = set_intersection(S1.begin(), S1.end(),
-                                   S2.begin(), S2.end(), inter.begin());
-        inter.resize(it - inter.begin());
+        if (S2.size() < S1.size())
+            return intersection(S2, S1);
+        
+        std::unordered_set<vertex> inter(S1.size());
+        for (vertex v : S1)
+            if (S2.find(v) != S2.end())
+                inter.insert(v);
         return inter;
     }
     
-    
-    inline std::vector<vertex> difference(std::vector<vertex> &S1, std::vector<vertex> &S2)
+
+    inline std::unordered_set<vertex>
+    difference(std::unordered_set<vertex>& S1, std::unordered_set<vertex>& S2)
     {
-        std::vector<vertex> diff(S1.size());
-        auto it = set_difference(S1.begin(), S1.end(),
-                                 S2.begin(), S2.end(), diff.begin());
-        diff.resize(it - diff.begin());
+        std::unordered_set<vertex> diff(S1);
+        if (S1.size() <= S2.size())
+        {
+            for (vertex v : S1)
+                if (S2.find(v) != S2.end())
+                    diff.erase(v);
+        }
+        else // S2.size() < S1.size()
+        {
+            for (vertex v : S2)
+                if (diff.find(v) != diff.end())
+                    diff.erase(v);
+        }
         return diff;
     }
 }
