@@ -13,10 +13,7 @@ class Query
 
 namespace util
 {
-    std::unordered_set<vertex> load_seeds();
-    void write_seeds(std::unordered_set<vertex>&);
     void load_query(std::string filename);
-    
 
     inline std::unordered_set<vertex>
     intersection(const std::unordered_set<vertex>& S1, const std::unordered_set<vertex>& S2)

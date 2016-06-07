@@ -161,40 +161,12 @@ std::list<State*> BK_State::initialize(bool update_state_table, bool load_state_
     if (!load_state_table)
     {
         graph = Graph(data_path);
-        if (Q.verts.size()==0 || Q.verts.size()==graph.nverts)
-        {
-            std::unordered_set<vertex> R, X;
-            std::unordered_set<vertex> P = graph.get_verts();
-            if (update_state_table)
-                util::write_seeds(P);
-            return {new BK_State(R,P,X)};
-        }
-        else
-        {
-            if (update_state_table)
-                util::write_seeds(Q.verts);
-            std::unordered_set<vertex> X;
-            return roots_for_seeds(Q.verts, X);
-        }
+        std::unordered_set<vertex> R, X;
+        std::unordered_set<vertex> P = graph.get_verts();
+        return {new BK_State(R,P,X)};
     }
     else    // load the saved states
-    {
-        std::unordered_set<vertex> prev_seeds = util::load_seeds();
-        std::unordered_set<vertex> new_seeds = util::difference(Q.verts, prev_seeds);
-        if (update_state_table)
-        {
-            std::unordered_set<vertex> seeds(prev_seeds.begin(), prev_seeds.end());
-            seeds.insert(new_seeds.begin(), new_seeds.end());
-            util::write_seeds(seeds);
-        }
-        std::list<State*> states = deserialize(update_state_table);
-        if (new_seeds.size() > 0)
-        {
-            graph = Graph(data_path);
-            states.splice(states.end(), roots_for_seeds(new_seeds, prev_seeds));
-        }
-        return states;
-    }
+        return deserialize(update_state_table);
 }
 
 
