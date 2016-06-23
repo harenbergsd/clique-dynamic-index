@@ -1,23 +1,33 @@
+#include "query.h"
 #include "graph.h"
 
 #pragma once
 
-
-class Query
-{
-    public:
-        std::unordered_set<vertex> verts;
-        vertex eta;
-};
-
-
 namespace util
 {
-    std::unordered_set<vertex> load_seeds();
-    void write_seeds(std::unordered_set<vertex>&);
-    void load_query(std::string filename);
+    std::vector<Query> load_queries(std::string path);
+    Query load_query(std::string filename);
+    std::vector<std::string> get_filenames(std::string);
+    double elapsed_time(timespec&, timespec&);
     
 
+    template<typename T>
+    void print_vector(std::vector<T> vec)
+    {
+        for (auto e : vec)
+            std::cout << e << " ";
+        std::cout << std::endl;
+    }
+    
+    template<typename T>
+    void print_set(std::unordered_set<T> set)
+    {
+        for (auto e : set)
+            std::cout << e << " ";
+        std::cout << std::endl;
+    }
+    
+    
     inline std::unordered_set<vertex>
     intersection(const std::unordered_set<vertex>& S1, const std::unordered_set<vertex>& S2)
     {
