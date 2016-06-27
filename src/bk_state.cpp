@@ -110,45 +110,63 @@ std::list<BK_State*> BK_State::roots_for_seeds(std::unordered_set<vertex>& verts
 }
 
 
+void BK_State::remove(BK_State* state, std::unordered_map<vertex,std::unordered_set<BK_State*> >& inv_index)
+{
+    for (vertex v : state->R)
+        inv_index[v].erase(state);
+    for (vertex v : state->P)
+        inv_index[v].erase(state);
+}
+
+
 std::list<BK_State*> BK_State::initialize(Query &Q, 
-                                       std::list<BK_State*>& frontier, 
-                                       std::unordered_map<vertex,std::vector<BK_State*> >& inv_index, 
+                                       std::unordered_map<vertex,std::unordered_set<BK_State*> >& inv_index, 
                                        std::unordered_set<vertex>& prev_seeds)
 {
-    std::list<BK_State*> states;
-    std::unordered_set<vertex> new_seeds = util::difference(Q.verts, prev_seeds);
-    if (new_seeds.size()==0 && frontier.size()==0) // no queries have been done yet
+    std::list<BK_State*> frontier;
+    
+    // If no queries have been processed and no query given (i.e., full enumeration),
+    // return the single highest root node.
+    if (Q.verts.size()==0 && inv_index.size()==0)
     {
         std::unordered_set<vertex> R, X;
         std::unordered_set<vertex> P = graph.get_verts();
-        states.push_back(new BK_State(R,P,X));
+        frontier.push_back(new BK_State(R,P,X));
         
         prev_seeds.insert(P.begin(), P.end());
-        return states;
+        return frontier;
     }
+
+    if (Q.verts.size() == 0)
+        Q.verts = graph.get_verts();
     
-    states = roots_for_seeds(new_seeds, prev_seeds);
+    // Determine states that haven't been expanded from topmost root
+    std::unordered_set<vertex> new_seeds = util::difference(Q.verts, prev_seeds);
+    frontier = roots_for_seeds(new_seeds, prev_seeds);
     prev_seeds.insert(new_seeds.begin(), new_seeds.end());
     
-    if (Q.verts.size()==0 || Q.verts.size()==graph.nverts || Q.eta<=0)
-        states.splice(states.end(), frontier);
-    else
+    // Get the indexed states that are relevant to the query
+    std::unordered_map<BK_State*, vertex> counts;
+    for (vertex v : Q.verts)
     {
-        std::unordered_map<BK_State*, vertex> counts;
-        for (vertex v : Q.verts)
+        for (BK_State* state : inv_index[v])
         {
-            for (BK_State* state : inv_index[v])
-            {
-                if (counts.find(state) == counts.end())
-                    counts.insert({state, 0});
-                counts[state]++;
-            }
+            if (counts.find(state) == counts.end())
+                counts.insert({state, 0});
+            counts[state]++;
         }
-        for (auto state_count : counts)
-            if (state_count.second >= Q.eta)
-                states.push_back(state_count.first);
     }
-    return states;
+    for (auto state_count : counts)
+    {
+        if (state_count.second >= Q.eta)
+        {
+            BK_State* state = state_count.first;
+            frontier.push_back(state);
+            if (! state->is_goal())
+                remove(state, inv_index);
+        }
+    }
+    return frontier;
 }
 
 

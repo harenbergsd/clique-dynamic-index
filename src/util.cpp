@@ -10,7 +10,7 @@ namespace util
                (double)(t2.tv_nsec-t1.tv_nsec)/1000000000;
     }
 
-
+    
     std::vector<Query> load_queries(std::string path)
     {
         std::vector<Query> queries;

@@ -9,7 +9,6 @@ namespace util
     Query load_query(std::string filename);
     std::vector<std::string> get_filenames(std::string);
     double elapsed_time(timespec&, timespec&);
-    
 
     template<typename T>
     void print_vector(std::vector<T> vec)

@@ -28,9 +28,10 @@ class BK_State
         void display();
         void output(std::ofstream &file);
         
-        static std::list<BK_State*> initialize(Query&, std::list<BK_State*>&, std::unordered_map<vertex,std::vector<BK_State*> >&, std::unordered_set<vertex>&);
+        static std::list<BK_State*> initialize(Query&, std::unordered_map<vertex,std::unordered_set<BK_State*> >&, std::unordered_set<vertex>&);
         static std::list<BK_State*> roots_for_seeds(std::unordered_set<vertex>&, std::unordered_set<vertex>&);
         static vertex select_pivot(std::unordered_set<vertex>&, std::unordered_set<vertex>&);
+        static void remove(BK_State*, std::unordered_map<vertex,std::unordered_set<BK_State*> >&);
 };
 
 

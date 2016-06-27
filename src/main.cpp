@@ -95,11 +95,28 @@ std::list<BK_State*> search(Query& Q, std::list<BK_State*>& frontier, std::strin
                 else
                     frontier.push_back(child);
             }
+            delete state;
         }
-        delete state;
     }
     ofile.close();
     return finished;
+}
+    
+
+void print_index(std::unordered_map<vertex,std::unordered_set<BK_State*> >& inv_index)
+{
+    std::vector<vertex> keys;
+    for (auto kv : inv_index)
+        keys.push_back(kv.first);
+    std::sort(keys.begin(), keys.end());
+    
+    for (vertex v : keys)
+    {
+        std::cout << v << ": ";
+        for (BK_State* state : inv_index[v])
+            std::cout << " " << state;
+        std::cout << std::endl;
+    }
 }
 
 
@@ -110,8 +127,7 @@ int main(int argc, char* argv[])
 
     // Initialization of key data structures
     graph = Graph(data_path);
-    std::unordered_map<vertex,std::vector<BK_State*> > inv_index;
-    std::list<BK_State*> frontier;
+    std::unordered_map<vertex,std::unordered_set<BK_State*> > inv_index;
     std::vector<Query> queries = util::load_queries(query_path);
     std::unordered_set<vertex> seeds;
     
@@ -125,14 +141,14 @@ int main(int argc, char* argv[])
     {
         // Initialize frontier
         clock_gettime(CLOCK_REALTIME, &start_initialize);
-        std::list<BK_State*> relevant_frontier = BK_State::initialize(Q, frontier, inv_index, seeds);
+        std::list<BK_State*> frontier = BK_State::initialize(Q, inv_index, seeds);
         clock_gettime(CLOCK_REALTIME, &end_initialize);
         
         // Perform query
         clock_gettime(CLOCK_REALTIME, &start_query);
         state_counter = 0;    // reset state counter before each query
         std::string output_filename = output_prefix+"."+std::to_string(i++)+".out";
-        std::list<BK_State*> states = search(Q, relevant_frontier, output_filename);
+        std::list<BK_State*> states = search(Q, frontier, output_filename);
         clock_gettime(CLOCK_REALTIME, &end_query);
         
         // Update index
@@ -140,11 +156,10 @@ int main(int argc, char* argv[])
         for (BK_State* state : states)
         {
             for (vertex v : state->R)
-                inv_index[v].push_back(state);
+                inv_index[v].insert(state);
             for (vertex v : state->P)
-                inv_index[v].push_back(state);
+                inv_index[v].insert(state);
         }
-        frontier.splice(frontier.end(), states);
         clock_gettime(CLOCK_REALTIME, &end_index);
         
         // Print metrics
