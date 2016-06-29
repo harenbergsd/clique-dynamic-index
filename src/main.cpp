@@ -2,6 +2,7 @@
 #include <time.h>
 #include <functional>
 #include <string.h>
+#include <math.h>
 #include "graph.h"
 #include "bk_state.h"
 #include "util.h"
@@ -12,7 +13,6 @@
 Graph graph;
 std::string data_path   = "";
 std::string query_path  = "";
-std::string output_prefix = "results";
 bool print_metrics      = false;
 long unsigned state_counter = 0;
 
@@ -20,7 +20,7 @@ long unsigned state_counter = 0;
 void usage(char* prog_name, const char* more)
 {
     std::cerr << more;
-    std::cerr << "usage: " << prog_name << " <data_path> [-o output_prefix] [-q query_path] [-v]\n" << std::endl;
+    std::cerr << "usage: " << prog_name << " <data_path> [-q query_path] [-v]\n" << std::endl;
     std::cerr << "-o path to output results" << std::endl;
     std::cerr << "-q query path" << std::endl;
     std::cerr << "-v this flag indicates whether to print the metrics" << std::endl;
@@ -41,9 +41,6 @@ void parse_args(int argc, char** argv)
             {
                 case 'q':
                     query_path = argv[++i];
-                    break;
-                case 'o':
-                    output_prefix = argv[++i];
                     break;
                 case 'v':
                     print_metrics = true;
@@ -137,6 +134,7 @@ int main(int argc, char* argv[])
     timespec start_index, end_index;
 
     int i=0;
+    int ndigits = queries.size()<=1 ? 1 : (int)log10(queries.size()-1)+1;
     for (Query Q : queries)
     {
         // Initialize frontier
@@ -147,7 +145,8 @@ int main(int argc, char* argv[])
         // Perform query
         clock_gettime(CLOCK_REALTIME, &start_query);
         state_counter = 0;    // reset state counter before each query
-        std::string output_filename = output_prefix+"."+std::to_string(i++)+".out";
+        std::string istr = std::to_string(i++);
+        std::string output_filename = std::string(ndigits-istr.length(),'0') + istr + ".cliques";
         std::list<BK_State*> states = search(Q, frontier, output_filename);
         clock_gettime(CLOCK_REALTIME, &end_query);
         
@@ -166,13 +165,11 @@ int main(int argc, char* argv[])
         std::cout.precision(3);
         if (print_metrics)
         {
-            std::cout << "Initialize duration: " << std::fixed 
-                      << util::elapsed_time(start_initialize, end_initialize) << std::endl;
-            std::cout << "Query duration: " << std::fixed 
-                      << util::elapsed_time(start_query, end_query) << std::endl;
-            std::cout << "Index duration: " << std::fixed 
-                      << util::elapsed_time(start_index, end_index) << std::endl;
-            std::cout << "Num states visited: " << state_counter << std::endl;
+            std::cout << std::fixed 
+                      << util::elapsed_time(start_initialize, end_initialize) << ","
+                      << util::elapsed_time(start_query, end_query) << ","
+                      << util::elapsed_time(start_index, end_index) << ","
+                      << state_counter << std::endl;
         }
     }
 }

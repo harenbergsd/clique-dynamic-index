@@ -1,6 +1,7 @@
 #include "util.h"
 #include <dirent.h>
 #include <string.h>
+#include <sys/stat.h>
 
 namespace util
 {
@@ -47,13 +48,19 @@ namespace util
 
 
     /* List filenames in given directory */
-    std::vector<std::string> get_filenames(std::string dir) {
-        DIR *dirp = opendir(dir.c_str());
+    std::vector<std::string> get_filenames(std::string path) {
+        // Check if it is a file (not a directory)
+        struct stat path_stat;
+        stat(path.c_str(), &path_stat);
+        if (S_ISREG(path_stat.st_mode))
+            return {path};
+        
+        DIR *dirp = opendir(path.c_str());
         dirent *dp;
         std::vector<std::string> filenames;
         while ((dp = readdir(dirp)) != NULL) {
             if (strcmp(dp->d_name,".") && strcmp(dp->d_name,".."))
-                filenames.push_back(dir+"/"+dp->d_name);
+                filenames.push_back(path+"/"+dp->d_name);
         }
         sort(filenames.begin(), filenames.end());
         return filenames;

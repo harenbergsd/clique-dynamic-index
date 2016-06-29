@@ -137,6 +137,7 @@ std::list<BK_State*> BK_State::initialize(Query &Q,
         return frontier;
     }
 
+    // Assume that no query vertices means full enumeration
     if (Q.verts.size() == 0)
         Q.verts = graph.get_verts();
     
