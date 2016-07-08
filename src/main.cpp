@@ -11,9 +11,11 @@
 
 // Global variables
 Graph graph;
-std::string data_path   = "";
-std::string query_path  = "";
-bool print_metrics      = false;
+std::string data_path       = "";
+std::string query_path      = "";
+bool print_metrics          = false;
+bool suppress_output        = false;
+bool no_index               = false;
 long unsigned state_counter = 0;
 
 
@@ -21,9 +23,10 @@ void usage(char* prog_name, const char* more)
 {
     std::cerr << more;
     std::cerr << "usage: " << prog_name << " <data_path> [-q query_path] [-v]\n" << std::endl;
-    std::cerr << "-o path to output results" << std::endl;
     std::cerr << "-q query path" << std::endl;
-    std::cerr << "-v this flag indicates whether to print the metrics" << std::endl;
+    std::cerr << "-v this flag indicates to print the metrics" << std::endl;
+    std::cerr << "-s this flag indicates to suppress the output" << std::endl;
+    std::cerr << "-n this flag indicates to not use the index (compute from scratch for each query)" << std::endl;
     exit(0);
 }
 
@@ -45,6 +48,12 @@ void parse_args(int argc, char** argv)
                 case 'v':
                     print_metrics = true;
                     break;
+                case 's':
+                    suppress_output = true;
+                    break;
+                case 'n':
+                    no_index = true;
+                    break;
             }
         } 
         else 
@@ -65,12 +74,8 @@ void parse_args(int argc, char** argv)
 
 
 /* Generic graph search algorithm */
-std::list<BK_State*> search(Query& Q, std::list<BK_State*>& frontier, std::string output_path)
+std::list<BK_State*> search(Query& Q, std::list<BK_State*>& frontier, std::ofstream& ofile)
 {
-    // Open output path
-    std::ofstream ofile;
-    ofile.open(output_path);
-    
     std::list<BK_State*> finished;
     while (!frontier.empty()) 
     {
@@ -80,7 +85,8 @@ std::list<BK_State*> search(Query& Q, std::list<BK_State*>& frontier, std::strin
         
         if (state->is_goal())
         {
-            state->output(ofile);
+            if (! suppress_output)
+                state->output(ofile);
             finished.push_back(state);
         }
         else 
@@ -95,7 +101,6 @@ std::list<BK_State*> search(Query& Q, std::list<BK_State*>& frontier, std::strin
             delete state;
         }
     }
-    ofile.close();
     return finished;
 }
     
@@ -133,33 +138,56 @@ int main(int argc, char* argv[])
     timespec start_initialize, end_initialize;
     timespec start_index, end_index;
 
-    int i=0;
+    unsigned int i=0;
     int ndigits = queries.size()<=1 ? 1 : (int)log10(queries.size()-1)+1;
     for (Query Q : queries)
     {
         // Initialize frontier
-        clock_gettime(CLOCK_REALTIME, &start_initialize);
+        clock_gettime(CLOCK_MONOTONIC, &start_initialize);
         std::list<BK_State*> frontier = BK_State::initialize(Q, inv_index, seeds);
-        clock_gettime(CLOCK_REALTIME, &end_initialize);
+        clock_gettime(CLOCK_MONOTONIC, &end_initialize);
         
         // Perform query
-        clock_gettime(CLOCK_REALTIME, &start_query);
+        clock_gettime(CLOCK_MONOTONIC, &start_query);
         state_counter = 0;    // reset state counter before each query
         std::string istr = std::to_string(i++);
         std::string output_filename = std::string(ndigits-istr.length(),'0') + istr + ".cliques";
-        std::list<BK_State*> states = search(Q, frontier, output_filename);
-        clock_gettime(CLOCK_REALTIME, &end_query);
-        
-        // Update index
-        clock_gettime(CLOCK_REALTIME, &start_index);
-        for (BK_State* state : states)
+        std::ofstream ofile;
+        if (! suppress_output)
+            ofile.open(output_filename);
+        for (auto it=frontier.begin(); it!=frontier.end();)
         {
-            for (vertex v : state->R)
-                inv_index[v].insert(state);
-            for (vertex v : state->P)
-                inv_index[v].insert(state);
+            BK_State* state = *it;
+            if (state->is_goal())
+            {
+                if (! suppress_output)
+                    state->output(ofile);
+                it = frontier.erase(it);
+            }
+            else
+            {
+                state->remove_from(inv_index);
+                it++;
+            }
         }
-        clock_gettime(CLOCK_REALTIME, &end_index);
+        std::list<BK_State*> states = search(Q, frontier, ofile);
+        if (! suppress_output)
+            ofile.close();
+        clock_gettime(CLOCK_MONOTONIC, &end_query);
+        
+        // Update index if more than one query
+        clock_gettime(CLOCK_MONOTONIC, &start_index);
+        if (i<queries.size() && !no_index)
+        {
+            for (BK_State* state : states)
+            {
+                for (vertex v : state->R)
+                    inv_index[v].insert(state);
+                for (vertex v : state->P)
+                    inv_index[v].insert(state);
+            }
+        }
+        clock_gettime(CLOCK_MONOTONIC, &end_index);
         
         // Print metrics
         std::cout.precision(3);

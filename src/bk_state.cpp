@@ -1,6 +1,7 @@
 #include "bk_state.h"
 
 extern Graph graph;
+extern bool no_index;
 
 
 /* A non-root states of the BK algorithm */
@@ -110,12 +111,12 @@ std::list<BK_State*> BK_State::roots_for_seeds(std::unordered_set<vertex>& verts
 }
 
 
-void BK_State::remove(BK_State* state, std::unordered_map<vertex,std::unordered_set<BK_State*> >& inv_index)
+void BK_State::remove_from(std::unordered_map<vertex,std::unordered_set<BK_State*> >& inv_index)
 {
-    for (vertex v : state->R)
-        inv_index[v].erase(state);
-    for (vertex v : state->P)
-        inv_index[v].erase(state);
+    for (vertex v : R)
+        inv_index[v].erase(this);
+    for (vertex v : P)
+        inv_index[v].erase(this);
 }
 
 
@@ -144,7 +145,11 @@ std::list<BK_State*> BK_State::initialize(Query &Q,
     // Determine states that haven't been expanded from topmost root
     std::unordered_set<vertex> new_seeds = util::difference(Q.verts, prev_seeds);
     frontier = roots_for_seeds(new_seeds, prev_seeds);
-    prev_seeds.insert(new_seeds.begin(), new_seeds.end());
+    if (no_index)
+    {
+        prev_seeds.clear();
+        return frontier;
+    }
     
     // Get the indexed states that are relevant to the query
     std::unordered_map<BK_State*, vertex> counts;
@@ -158,15 +163,8 @@ std::list<BK_State*> BK_State::initialize(Query &Q,
         }
     }
     for (auto state_count : counts)
-    {
         if (state_count.second >= Q.eta)
-        {
-            BK_State* state = state_count.first;
-            frontier.push_back(state);
-            if (! state->is_goal())
-                remove(state, inv_index);
-        }
-    }
+            frontier.push_back(state_count.first);
     return frontier;
 }
 

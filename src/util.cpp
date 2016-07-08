@@ -33,7 +33,12 @@ namespace util
         std::string line;
         std::ifstream file(filename);
     
-        std::getline(file, line);       // eta value is listed first
+        if (! std::getline(file, line)) //eta value is listed first
+        {
+            Q.eta = 0;
+            return Q;
+        }
+        
         Q.eta = strtoul(line.c_str(), NULL, 10);
         
         // Load the subsequent query vertices
