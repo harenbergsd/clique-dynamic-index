@@ -2,7 +2,7 @@ DIR=./src/
 CXX=g++
 CXXFLAGS= -O3 -Wall -std=c++11 -lrt
 OBJS= ${DIR}graph.o ${DIR}bk_state.o ${DIR}util.o
-HEADS= ${DIR}state.h ${DIR}bk_state.h ${DIR}graph.h
+HEADS= ${DIR}bk_state.h ${DIR}graph.h
 
 
 all: search convert

@@ -2,33 +2,31 @@
 #include <time.h>
 #include <functional>
 #include <string.h>
+#include <math.h>
 #include "graph.h"
-#include "state.h"
 #include "bk_state.h"
 #include "util.h"
+#include "query.h"
 
-std::string data_path = "";
-std::string query_path = "";
-std::string output_path = "results.out";
-std::string state_path = "states.bin";
-std::string seed_path = "seeds.bin";
-Query Q;
-std::function<std::list<State*>(bool,bool)> initialize= &BK_State::initialize;
-bool load_state_table = false;
-bool update_state_table = false;
-bool print_metrics = false;
+
+// Global variables
+Graph graph;
+std::string data_path       = "";
+std::string query_path      = "";
+bool print_metrics          = false;
+bool suppress_output        = false;
+bool no_index               = false;
+long unsigned state_counter = 0;
 
 
 void usage(char* prog_name, const char* more)
 {
     std::cerr << more;
-    std::cerr << "usage: " << prog_name << " <data_path> [-o output_path] [-q query_path] [-a algo] [-l] [-v]\n" << std::endl;
-    std::cerr << "-o path to output results" << std::endl;
-    std::cerr << "-a algorithm: 'bk'" << std::endl;
+    std::cerr << "usage: " << prog_name << " <data_path> [-q query_path] [-v]\n" << std::endl;
     std::cerr << "-q query path" << std::endl;
-    std::cerr << "-l this flag indicates whether to load the state table at states.bin" << std::endl;
-    std::cerr << "-u this flag indicates whether to update the state table" << std::endl;
-    std::cerr << "-v this flag indicates whether to print the metrics" << std::endl;
+    std::cerr << "-v this flag indicates to print the metrics" << std::endl;
+    std::cerr << "-s this flag indicates to suppress the output" << std::endl;
+    std::cerr << "-n this flag indicates to not use the index (compute from scratch for each query)" << std::endl;
     exit(0);
 }
 
@@ -47,24 +45,14 @@ void parse_args(int argc, char** argv)
                 case 'q':
                     query_path = argv[++i];
                     break;
-                case 'o':
-                    output_path = argv[++i];
-                    break;
-                case 'a':
-                    if (strcmp(argv[i+1],"bk") == 0)
-                        initialize = &BK_State::initialize;
-                    else
-                        usage(argv[0], "Invalid algorithm selection\n");
-                    i ++;
-                    break;
                 case 'v':
                     print_metrics = true;
                     break;
-                case 'l':
-                    load_state_table = true;
+                case 's':
+                    suppress_output = true;
                     break;
-                case 'u':
-                    update_state_table = true;
+                case 'n':
+                    no_index = true;
                     break;
             }
         } 
@@ -85,87 +73,131 @@ void parse_args(int argc, char** argv)
 }
 
 
+/* Generic graph search algorithm */
+std::list<BK_State*> search(Query& Q, std::list<BK_State*>& frontier, std::ofstream& ofile)
+{
+    std::list<BK_State*> finished;
+    while (!frontier.empty()) 
+    {
+        state_counter ++;
+        BK_State* state = frontier.back();
+        frontier.pop_back();
+        
+        if (state->is_goal())
+        {
+            if (! suppress_output)
+                state->output(ofile);
+            finished.push_back(state);
+        }
+        else 
+        {
+            for (BK_State* child : state->successors())
+            {
+                if (! child->is_valid(Q))
+                    finished.push_back(child);
+                else
+                    frontier.push_back(child);
+            }
+            delete state;
+        }
+    }
+    return finished;
+}
+    
 
+void print_index(std::unordered_map<vertex,std::unordered_set<BK_State*> >& inv_index)
+{
+    std::vector<vertex> keys;
+    for (auto kv : inv_index)
+        keys.push_back(kv.first);
+    std::sort(keys.begin(), keys.end());
+    
+    for (vertex v : keys)
+    {
+        std::cout << v << ": ";
+        for (BK_State* state : inv_index[v])
+            std::cout << " " << state;
+        std::cout << std::endl;
+    }
+}
 
 
 int main(int argc, char* argv[])
 {
     // Handle arguments
     parse_args(argc, argv);
-    if (query_path != "")
-        util::load_query(query_path);
+
+    // Initialization of key data structures
+    graph = Graph(data_path);
+    std::unordered_map<vertex,std::unordered_set<BK_State*> > inv_index;
+    std::vector<Query> queries = util::load_queries(query_path);
+    std::unordered_set<vertex> seeds;
     
     // Initialize timers
-    timespec start_total, end_total;
+    timespec start_query, end_query;
     timespec start_initialize, end_initialize;
-    clock_gettime(CLOCK_REALTIME, &start_total);
-    long unsigned num_visited = 0;
+    timespec start_index, end_index;
 
-    // Initialize frontier
-    clock_gettime(CLOCK_REALTIME, &start_initialize);
-    std::list<State*> frontier = initialize(update_state_table, load_state_table);
-    clock_gettime(CLOCK_REALTIME, &end_initialize);
-
-    // Open output paths
-    std::ofstream ofile;
-    ofile.open(output_path);
-    FILE* state_table = NULL;
-    if (update_state_table)
+    unsigned int i=0;
+    int ndigits = queries.size()<=1 ? 1 : (int)log10(queries.size()-1)+1;
+    for (Query Q : queries)
     {
-        if (load_state_table)   // we have already written some states
-            state_table = fopen(state_path.c_str(), "ab");
-        else
-            state_table = fopen(state_path.c_str(), "wb");
-    }
-    
-    // Generic graph search algorithm
-    while (!frontier.empty()) 
-    {
-        num_visited ++;
-        State* state = frontier.back();
-        frontier.pop_back();
+        // Initialize frontier
+        clock_gettime(CLOCK_MONOTONIC, &start_initialize);
+        std::list<BK_State*> frontier = BK_State::initialize(Q, inv_index, seeds);
+        clock_gettime(CLOCK_MONOTONIC, &end_initialize);
         
-        if (state->is_goal())
+        // Perform query
+        clock_gettime(CLOCK_MONOTONIC, &start_query);
+        state_counter = 0;    // reset state counter before each query
+        std::string istr = std::to_string(i++);
+        std::string output_filename = std::string(ndigits-istr.length(),'0') + istr + ".cliques";
+        std::ofstream ofile;
+        if (! suppress_output)
+            ofile.open(output_filename);
+        for (auto it=frontier.begin(); it!=frontier.end();)
         {
-            state->output(ofile);
-            if (update_state_table)
-                state->serialize(state_table);
-        }
-        else 
-        {
-            for (State* child : state->successors())
+            BK_State* state = *it;
+            if (state->is_goal())
             {
-                if (!child->is_valid())
-                {
-                    if (update_state_table)
-                        child->serialize(state_table);
-                    delete child;
-                }
-                else
-                    frontier.push_back(child);
+                if (! suppress_output)
+                    state->output(ofile);
+                it = frontier.erase(it);
+            }
+            else
+            {
+                state->remove_from(inv_index);
+                it++;
             }
         }
-        delete state;
+        std::list<BK_State*> states = search(Q, frontier, ofile);
+        if (! suppress_output)
+            ofile.close();
+        clock_gettime(CLOCK_MONOTONIC, &end_query);
+        
+        // Update index if more than one query
+        clock_gettime(CLOCK_MONOTONIC, &start_index);
+        if (i<queries.size() && !no_index)
+        {
+            for (BK_State* state : states)
+            {
+                for (vertex v : state->R)
+                    inv_index[v].insert(state);
+                for (vertex v : state->P)
+                    inv_index[v].insert(state);
+            }
+        }
+        clock_gettime(CLOCK_MONOTONIC, &end_index);
+        
+        // Print metrics
+        std::cout.precision(3);
+        if (print_metrics)
+        {
+            std::cout << std::fixed 
+                      << util::elapsed_time(start_initialize, end_initialize) << ","
+                      << util::elapsed_time(start_query, end_query) << ","
+                      << util::elapsed_time(start_index, end_index) << ","
+                      << state_counter << std::endl;
+        }
     }
-    
-    // Close files
-    if (update_state_table)
-        fclose(state_table);   
-
-    // Print metrics
-    clock_gettime(CLOCK_REALTIME, &end_total);
-    double total_time = (end_total.tv_sec-start_total.tv_sec)+
-                        (double)(end_total.tv_nsec-start_total.tv_nsec)/1000000000;
-    double initialize_time = (end_initialize.tv_sec-start_initialize.tv_sec)+
-                             (double)(end_initialize.tv_nsec-start_initialize.tv_nsec)/1000000000;
-    
-    std::cout.precision(3);
-    if (print_metrics)
-    {
-        std::cout << "Total duration: " << std::fixed << total_time << std::endl;
-        std::cout << "Initialize duration: " << std::fixed << initialize_time << std::endl;
-        std::cout << "Num states visited: " << num_visited << std::endl;
-    }
-
-    return 0;
 }

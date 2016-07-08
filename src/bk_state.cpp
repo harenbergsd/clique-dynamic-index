@@ -1,9 +1,7 @@
 #include "bk_state.h"
 
-static Graph graph;             // global data used by 
-extern Query Q;   // query set
-extern std::string data_path;
-extern std::string state_path;
+extern Graph graph;
+extern bool no_index;
 
 
 /* A non-root states of the BK algorithm */
@@ -29,20 +27,6 @@ BK_State::BK_State(const std::vector<vertex> &R,
 BK_State::~BK_State(){}   // destructor doesn't need anything special
 
 
-bool BK_State::is_valid()
-{
-    if (Q.verts.size()==0 || Q.eta<=0)
-        return true;
-    
-    vertex count = util::intersection(Q.verts, P).size();
-    if (count >= Q.eta)
-        return true;
-    
-    count += util::intersection(R, Q.verts).size();
-    return count >= Q.eta;
-}
-
-
 vertex BK_State::select_pivot(std::unordered_set<vertex>& P, std::unordered_set<vertex>& X)
 {
     // Combine P and X sets
@@ -64,17 +48,9 @@ vertex BK_State::select_pivot(std::unordered_set<vertex>& P, std::unordered_set<
 }
         
 
-bool BK_State::is_goal()
+std::list<BK_State*> BK_State::successors()
 {
-    if (P.size()==0 && X.size()==0)
-        return true;
-    return false;
-}
-        
-
-std::list<State*> BK_State::successors()
-{
-    std::list<State*> children;   // holds the child states
+    std::list<BK_State*> children;   // holds the child states
     
     if (P.size() == 0)              // no more candidate vertices to add
         return children;
@@ -118,30 +94,9 @@ void BK_State::output(std::ofstream &file)
 }
 
 
-void BK_State::serialize(FILE* fp)
+std::list<BK_State*> BK_State::roots_for_seeds(std::unordered_set<vertex>& verts, std::unordered_set<vertex> &X)
 {
-    std::vector<vertex> combined(R.size()+P.size()+X.size()+3);
-    
-    int i = 0;
-    combined[i++] = R.size();
-    for (vertex v : R)
-        combined[i++] = v;
-    
-    combined[i++] = P.size();
-    for (vertex v : P)
-        combined[i++] = v;
-     
-    combined[i++] = X.size();
-    for (vertex v : X)
-        combined[i++] = v;
-    
-    fwrite(&combined[0], sizeof(vertex), combined.size(), fp);
-}
-
-
-std::list<State*> BK_State::roots_for_seeds(std::unordered_set<vertex>& verts, std::unordered_set<vertex> &X)
-{
-    std::list<State*> states;
+    std::list<BK_State*> states;
     for (vertex v : verts)
     {
         std::unordered_set<vertex> R = {v};
@@ -156,99 +111,63 @@ std::list<State*> BK_State::roots_for_seeds(std::unordered_set<vertex>& verts, s
 }
 
 
-std::list<State*> BK_State::initialize(bool update_state_table, bool load_state_table)
+void BK_State::remove_from(std::unordered_map<vertex,std::unordered_set<BK_State*> >& inv_index)
 {
-    if (!load_state_table)
-    {
-        graph = Graph(data_path);
-        if (Q.verts.size()==0 || Q.verts.size()==graph.nverts)
-        {
-            std::unordered_set<vertex> R, X;
-            std::unordered_set<vertex> P = graph.get_verts();
-            if (update_state_table)
-                util::write_seeds(P);
-            return {new BK_State(R,P,X)};
-        }
-        else
-        {
-            if (update_state_table)
-                util::write_seeds(Q.verts);
-            std::unordered_set<vertex> X;
-            return roots_for_seeds(Q.verts, X);
-        }
-    }
-    else    // load the saved states
-    {
-        std::unordered_set<vertex> prev_seeds = util::load_seeds();
-        std::unordered_set<vertex> new_seeds = util::difference(Q.verts, prev_seeds);
-        if (update_state_table)
-        {
-            std::unordered_set<vertex> seeds(prev_seeds.begin(), prev_seeds.end());
-            seeds.insert(new_seeds.begin(), new_seeds.end());
-            util::write_seeds(seeds);
-        }
-        std::list<State*> states = deserialize(update_state_table);
-        if (new_seeds.size() > 0)
-        {
-            graph = Graph(data_path);
-            states.splice(states.end(), roots_for_seeds(new_seeds, prev_seeds));
-        }
-        return states;
-    }
+    for (vertex v : R)
+        inv_index[v].erase(this);
+    for (vertex v : P)
+        inv_index[v].erase(this);
 }
 
 
-std::list<State*> BK_State::deserialize(bool update_state_table)
+std::list<BK_State*> BK_State::initialize(Query &Q, 
+                                       std::unordered_map<vertex,std::unordered_set<BK_State*> >& inv_index, 
+                                       std::unordered_set<vertex>& prev_seeds)
 {
-    FILE* state_table = fopen(state_path.c_str(), "rb");
-    FILE* new_state_table = NULL;
-    std::string tmp_filename = state_path+".tmp";
-    if (update_state_table)
-        new_state_table = fopen(tmp_filename.c_str(), "wb");
+    std::list<BK_State*> frontier;
     
-    vertex size;
-    std::list<State*> states;
-    std::vector<vertex> R, P, X;
-    while (fread(&size, sizeof(size), 1, state_table) == 1)
+    // If no queries have been processed and no query given (i.e., full enumeration),
+    // return the single highest root node.
+    if (Q.verts.size()==0 && inv_index.size()==0)
     {
-        R.resize(size);
-        if (fread(&R[0], sizeof(R[0]), size, state_table) != size)
-            exit(EXIT_FAILURE);
+        std::unordered_set<vertex> R, X;
+        std::unordered_set<vertex> P = graph.get_verts();
+        frontier.push_back(new BK_State(R,P,X));
         
-        if (fread(&size, sizeof(size), 1, state_table) != 1)
-            exit(EXIT_FAILURE);
-        P.resize(size);
-        if (fread(&P[0], sizeof(P[0]), size, state_table) != size)
-            exit(EXIT_FAILURE);
-        
-        if (fread(&size, sizeof(size), 1, state_table) != 1)
-            exit(EXIT_FAILURE);
-        X.resize(size);
-        if (fread(&X[0], sizeof(X[0]), size, state_table) != size)
-            exit(EXIT_FAILURE);
-        
-        State* state = new BK_State(R, P, X);
-        if (state->is_valid())
-            states.push_back(state);
-        else    // this state will not be examined further
+        prev_seeds.insert(P.begin(), P.end());
+        return frontier;
+    }
+
+    // Assume that no query vertices means full enumeration
+    if (Q.verts.size() == 0)
+        Q.verts = graph.get_verts();
+    
+    // Determine states that haven't been expanded from topmost root
+    std::unordered_set<vertex> new_seeds = util::difference(Q.verts, prev_seeds);
+    frontier = roots_for_seeds(new_seeds, prev_seeds);
+    if (no_index)
+    {
+        prev_seeds.clear();
+        return frontier;
+    }
+    
+    // Get the indexed states that are relevant to the query
+    std::unordered_map<BK_State*, vertex> counts;
+    for (vertex v : Q.verts)
+    {
+        for (BK_State* state : inv_index[v])
         {
-            if (update_state_table) 
-                state->serialize(new_state_table);
-            delete state;
+            if (counts.find(state) == counts.end())
+                counts.insert({state, 0});
+            counts[state]++;
         }
     }
-    fclose(state_table);
-
-    if (update_state_table)
-    {
-        fclose(new_state_table);
-        
-        // Replace old state table with the new one
-        std::remove(state_path.c_str());
-        std::rename(tmp_filename.c_str(), state_path.c_str());
-    }
-    return states;
+    for (auto state_count : counts)
+        if (state_count.second >= Q.eta)
+            frontier.push_back(state_count.first);
+    return frontier;
 }
+
 
 
 void BK_State::display()
