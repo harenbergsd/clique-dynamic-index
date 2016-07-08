@@ -2,7 +2,5 @@ search
 convert
 src/*.o
 *.swp
-results.out
-states.bin
-seeds.bin
+results.*
 data/

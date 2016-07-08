@@ -1,16 +1,44 @@
 #include "util.h"
-
-extern Query Q;
-extern std::string seed_path;
+#include <dirent.h>
+#include <string.h>
+#include <sys/stat.h>
 
 namespace util
 {
-    void load_query(std::string filename)
+    double elapsed_time(timespec& t1, timespec& t2)
     {
+        return (t2.tv_sec-t1.tv_sec) +
+               (double)(t2.tv_nsec-t1.tv_nsec)/1000000000;
+    }
+
+    
+    std::vector<Query> load_queries(std::string path)
+    {
+        std::vector<Query> queries;
+        if (path == "")
+        {
+            queries.push_back(Query());
+            return queries;
+        }
+        std::vector<std::string> qfiles = util::get_filenames(path);
+        for (auto qfile : qfiles)
+            queries.push_back(util::load_query(qfile));
+        return queries;
+    }
+
+
+    Query load_query(std::string filename)
+    {
+        Query Q;
         std::string line;
         std::ifstream file(filename);
     
-        std::getline(file, line);       // eta value is listed first
+        if (! std::getline(file, line)) //eta value is listed first
+        {
+            Q.eta = 0;
+            return Q;
+        }
+        
         Q.eta = strtoul(line.c_str(), NULL, 10);
         
         // Load the subsequent query vertices
@@ -19,33 +47,27 @@ namespace util
             vertex v = strtoul(line.c_str(), NULL, 10);
             Q.verts.insert(v);
         }
-    }
-    
-    
-    void write_seeds(std::unordered_set<vertex>& seeds)
-    {
-        std::vector<vertex> vec(seeds.begin(), seeds.end());
-        FILE* fp = fopen(seed_path.c_str(), "wb");
-        fwrite(&vec[0], sizeof(vec[0]), vec.size(), fp);
-        fclose(fp);
-    }
-    
-    
-    std::unordered_set<vertex> load_seeds()
-    {
-        FILE* fp = fopen(seed_path.c_str(), "rb");
-        
-        // obtain number of vertices in file 
-        fseek(fp, 0 , SEEK_END);
-        vertex size = ftell(fp)/sizeof(vertex);
-        rewind(fp);
-        
-        std::vector<vertex> vec(size);
-        if (fread(&vec[0], sizeof(vec[0]), size, fp) != size)
-            exit(EXIT_FAILURE);
-        
-        std::unordered_set<vertex> seeds(vec.begin(), vec.end());
-        return seeds;
+
+        return Q;
     }
 
+
+    /* List filenames in given directory */
+    std::vector<std::string> get_filenames(std::string path) {
+        // Check if it is a file (not a directory)
+        struct stat path_stat;
+        stat(path.c_str(), &path_stat);
+        if (S_ISREG(path_stat.st_mode))
+            return {path};
+        
+        DIR *dirp = opendir(path.c_str());
+        dirent *dp;
+        std::vector<std::string> filenames;
+        while ((dp = readdir(dirp)) != NULL) {
+            if (strcmp(dp->d_name,".") && strcmp(dp->d_name,".."))
+                filenames.push_back(path+"/"+dp->d_name);
+        }
+        sort(filenames.begin(), filenames.end());
+        return filenames;
+    }
 }
