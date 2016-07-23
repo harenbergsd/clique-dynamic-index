@@ -24,12 +24,12 @@ class BK_State
         // The required methods of a State subclass
         inline bool is_goal();
         inline bool is_valid(Query&);
-        std::list<BK_State*> successors();
+        std::list<BK_State*> successors(Query&);
         void display();
         void output(std::ofstream &file);
-        void remove_from(std::unordered_map<vertex,std::unordered_set<BK_State*> >&);
+        void remove_from(std::unordered_map<vertex,std::vector<BK_State*> >&);
         
-        static std::list<BK_State*> initialize(Query&, std::unordered_map<vertex,std::unordered_set<BK_State*> >&, std::unordered_set<vertex>&);
+        static std::list<BK_State*> initialize(Query&, std::unordered_map<vertex,std::vector<BK_State*> >&, std::unordered_set<vertex>&);
         static std::list<BK_State*> roots_for_seeds(std::unordered_set<vertex>&, std::unordered_set<vertex>&);
         static vertex select_pivot(std::unordered_set<vertex>&, std::unordered_set<vertex>&);
 };

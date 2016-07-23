@@ -48,20 +48,27 @@ vertex BK_State::select_pivot(std::unordered_set<vertex>& P, std::unordered_set<
 }
         
 
-std::list<BK_State*> BK_State::successors()
+std::list<BK_State*> BK_State::successors(Query &Q)
 {
     std::list<BK_State*> children;   // holds the child states
     
     if (P.size() == 0)              // no more candidate vertices to add
         return children;
 
+    // Split P into query and non-query nodes
+    std::unordered_set<vertex> PQ = util::intersection(P, Q.verts);
+    std::unordered_set<vertex> PnoQ = util::difference(P, PQ);
+
     // Perform P \ N(u), where u is the pivot vertex
-    vertex u = select_pivot(P, X);
+    vertex u = select_pivot(PnoQ, X);
     std::unordered_set<vertex>& nbs = graph.neighbors(u);
-    std::unordered_set<vertex> diff = util::difference(P, nbs);
+    std::unordered_set<vertex> diff = util::difference(PnoQ, nbs);
     
-    // Generate all the child states
-    for (vertex v : diff)
+    // Generate all the child states, iterating over query nodes first
+    std::vector<vertex> verts(PQ.size()+diff.size());
+    std::copy(PQ.begin(), PQ.end(), verts.begin());
+    std::copy(diff.begin(), diff.end(), verts.begin()+PQ.size());
+    for (vertex v : verts)
     {
         std::unordered_set<vertex>& nbs = graph.neighbors(v);
         
@@ -111,17 +118,29 @@ std::list<BK_State*> BK_State::roots_for_seeds(std::unordered_set<vertex>& verts
 }
 
 
-void BK_State::remove_from(std::unordered_map<vertex,std::unordered_set<BK_State*> >& inv_index)
+void BK_State::remove_from(std::unordered_map<vertex,std::vector<BK_State*> >& inv_index)
 {
+    //for (vertex v : R)
+    //    inv_index[v].erase(this);
+    //for (vertex v : P)
+    //    inv_index[v].erase(this);
     for (vertex v : R)
-        inv_index[v].erase(this);
+    {
+        auto position = std::find(inv_index[v].begin(), inv_index[v].end(), this);
+        if (position != inv_index[v].end())
+            inv_index[v].erase(position);
+    }
     for (vertex v : P)
-        inv_index[v].erase(this);
+    {
+        auto position = std::find(inv_index[v].begin(), inv_index[v].end(), this);
+        if (position != inv_index[v].end())
+            inv_index[v].erase(position);
+    }
 }
 
 
 std::list<BK_State*> BK_State::initialize(Query &Q, 
-                                       std::unordered_map<vertex,std::unordered_set<BK_State*> >& inv_index, 
+                                       std::unordered_map<vertex,std::vector<BK_State*> >& inv_index, 
                                        std::unordered_set<vertex>& prev_seeds)
 {
     std::list<BK_State*> frontier;
