@@ -3,4 +3,6 @@ convert
 src/*.o
 *.swp
 results.*
-data/
+data/*
+!data/small.graph
+!data/small.q

@@ -91,7 +91,7 @@ std::list<BK_State*> search(Query& Q, std::list<BK_State*>& frontier, std::ofstr
         }
         else 
         {
-            for (BK_State* child : state->successors())
+            for (BK_State* child : state->successors(Q))
             {
                 if (! child->is_valid(Q))
                     finished.push_back(child);
@@ -105,23 +105,6 @@ std::list<BK_State*> search(Query& Q, std::list<BK_State*>& frontier, std::ofstr
 }
     
 
-void print_index(std::unordered_map<vertex,std::unordered_set<BK_State*> >& inv_index)
-{
-    std::vector<vertex> keys;
-    for (auto kv : inv_index)
-        keys.push_back(kv.first);
-    std::sort(keys.begin(), keys.end());
-    
-    for (vertex v : keys)
-    {
-        std::cout << v << ": ";
-        for (BK_State* state : inv_index[v])
-            std::cout << " " << state;
-        std::cout << std::endl;
-    }
-}
-
-
 int main(int argc, char* argv[])
 {
     // Handle arguments
@@ -129,7 +112,7 @@ int main(int argc, char* argv[])
 
     // Initialization of key data structures
     graph = Graph(data_path);
-    std::unordered_map<vertex,std::unordered_set<BK_State*> > inv_index;
+    std::unordered_map<vertex,std::vector<BK_State*> > inv_index;
     std::vector<Query> queries = util::load_queries(query_path);
     std::unordered_set<vertex> seeds;
     
@@ -143,12 +126,12 @@ int main(int argc, char* argv[])
     for (Query Q : queries)
     {
         // Initialize frontier
-        clock_gettime(CLOCK_MONOTONIC, &start_initialize);
+        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &start_initialize);
         std::list<BK_State*> frontier = BK_State::initialize(Q, inv_index, seeds);
-        clock_gettime(CLOCK_MONOTONIC, &end_initialize);
+        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &end_initialize);
         
         // Perform query
-        clock_gettime(CLOCK_MONOTONIC, &start_query);
+        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &start_query);
         state_counter = 0;    // reset state counter before each query
         std::string istr = std::to_string(i++);
         std::string output_filename = std::string(ndigits-istr.length(),'0') + istr + ".cliques";
@@ -173,21 +156,21 @@ int main(int argc, char* argv[])
         std::list<BK_State*> states = search(Q, frontier, ofile);
         if (! suppress_output)
             ofile.close();
-        clock_gettime(CLOCK_MONOTONIC, &end_query);
+        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &end_query);
         
         // Update index if more than one query
-        clock_gettime(CLOCK_MONOTONIC, &start_index);
+        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &start_index);
         if (i<queries.size() && !no_index)
         {
             for (BK_State* state : states)
             {
                 for (vertex v : state->R)
-                    inv_index[v].insert(state);
+                    inv_index[v].push_back(state);
                 for (vertex v : state->P)
-                    inv_index[v].insert(state);
+                    inv_index[v].push_back(state);
             }
         }
-        clock_gettime(CLOCK_MONOTONIC, &end_index);
+        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &end_index);
         
         // Print metrics
         std::cout.precision(3);
