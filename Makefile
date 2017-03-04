@@ -17,4 +17,4 @@ convert: ${DIR}convert.cpp ${DIR}graph.o ${DIR}graph.h
 	$(CXX) -o $@ -c $< $(CXXFLAGS)
 
 clean:
-	rm -f ${DIR}*.o search
+	rm -f ${DIR}*.o search convert
